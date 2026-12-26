@@ -19,4 +19,15 @@
 
 ## Next
 
-Implement schema, migrations, seed import, auth and commerce services without recreating the backend virtual environment. Then add MCP and the web app in small, tested milestones.
+Add a Groq key to the ignored `.env`, then run the 25-intent Genie evaluation and fix observed failures. Review the storefront in a browser, verify CORS with the eventual Vercel domain, then deploy after the public GitHub remote and hosting credentials are available.
+
+## Backend and web milestones
+
+- Added SQLAlchemy models and two Alembic migrations. Imported 120 restaurants and 3,000 dishes.
+- Added signup, login, eval token, profile, search, menu, cart, preview, place, tracking and cancellation API routes.
+- Added eight MCP tools with typed inputs and outputs. Verified from a real Streamable HTTP client.
+- Added backend diet, allergen, budget, requested price/ETA, closed-restaurant, confirmation and user-isolation checks. Eight integration tests pass.
+- Added a Groq MCP-client agent with server-controlled confirmation and an SSE tool trace. Without a Groq key, chat reports its configuration need clearly.
+- Added a responsive React storefront and an original 3D food hero image. `npm run build --prefix frontend` passes.
+- Started local frontend and backend at ports 5173 and 8000. pgAdmin is available at port 5050.
+- Evaluation script is written. Results are pending a Groq key; no success rate is claimed.
