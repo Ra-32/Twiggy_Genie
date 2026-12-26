@@ -1,0 +1,251 @@
+import asyncio
+import json
+import os
+from contextlib import asynccontextmanager
+
+from argon2.exceptions import VerifyMismatchError
+from fastapi import Depends, FastAPI, HTTPException, Header
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .auth import DIETS, current_user, hasher, issue_token
+from .database import SessionLocal, get_db
+from .models import User
+from . import services
+from .mcp_server import mcp
+from .database import SessionLocal
+from .auth import user_for_token
+from .agent import respond
+from mcp.server.transport_security import TransportSecuritySettings
+
+
+async def order_simulator():
+    while True:
+        await asyncio.sleep(15)
+        with SessionLocal() as db:
+            services.simulate_orders(db)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(order_simulator())
+    try:
+        async with mcp.session_manager.run():
+            yield
+    finally:
+        task.cancel()
+
+
+app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
+frontend_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+if os.getenv("FRONTEND_ORIGIN"):
+    frontend_origins.append(os.environ["FRONTEND_ORIGIN"].rstrip("/"))
+app.add_middleware(CORSMiddleware, allow_origins=frontend_origins,
+                   allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+
+class MCPBearerAuth:
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/mcp"):
+            headers = dict(scope.get("headers", []))
+            value = headers.get(b"authorization", b"").decode("ascii", errors="ignore")
+            with SessionLocal() as db:
+                valid = value.lower().startswith("bearer ") and user_for_token(db, value[7:].strip()) is not None
+            if not valid:
+                from starlette.responses import JSONResponse
+                await JSONResponse({"error": "unauthorized"}, status_code=401)(scope, receive, send)
+                return
+        await self.inner(scope, receive, send)
+
+
+app.add_middleware(MCPBearerAuth)
+
+
+class Profile(BaseModel):
+    diet: str
+    allergens: list[str] = Field(default_factory=list)
+    city: str
+    budget: int = Field(default=500, ge=1)
+    address: str | None = None
+    lat: float | None = None
+    lng: float | None = None
+
+    @field_validator("diet")
+    @classmethod
+    def normalize_diet(cls, value: str):
+        return value.strip().lower()
+
+    @field_validator("allergens")
+    @classmethod
+    def normalize_allergens(cls, value: list[str]):
+        return sorted(set(x.strip().lower() for x in value if x.strip()))
+
+
+class Signup(Profile):
+    email: str
+    password: str = Field(min_length=8)
+
+
+class Login(BaseModel):
+    email: str
+    password: str
+
+
+class CartChange(BaseModel):
+    dish_id: str
+    quantity: int = Field(ge=0, le=20)
+    max_total: int | None = Field(default=None, ge=1)
+    max_eta_minutes: int | None = Field(default=None, ge=1)
+
+
+class PreviewInput(BaseModel):
+    high_value_approved: bool = False
+    max_eta_minutes: int | None = Field(default=None, ge=1)
+    max_total: int | None = Field(default=None, ge=1)
+
+
+class PlaceInput(BaseModel):
+    confirmation_id: str
+
+
+class ChatInput(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+
+
+@app.exception_handler(services.RuleError)
+async def rule_error_handler(_, exc: services.RuleError):
+    from fastapi.responses import JSONResponse
+    status = 404 if exc.code == "not_found" else 400
+    return JSONResponse(status_code=status, content={"error": exc.code, "detail": exc.message})
+
+
+def validate_profile(profile: Profile):
+    if profile.diet not in DIETS:
+        raise HTTPException(status_code=422, detail="Invalid diet")
+    if profile.city not in services.CITY_CENTERS:
+        raise HTTPException(status_code=422, detail="Unsupported city")
+    if (profile.lat is None) != (profile.lng is None):
+        raise HTTPException(status_code=422, detail="Provide both lat and lng")
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/api/eval/token")
+def eval_token(profile: Profile, db: Session = Depends(get_db)):
+    validate_profile(profile)
+    user = User(**profile.model_dump())
+    db.add(user)
+    db.flush()
+    return {"token": issue_token(db, user)}
+
+
+@app.post("/api/auth/signup")
+def signup(data: Signup, db: Session = Depends(get_db)):
+    validate_profile(data)
+    if db.scalar(select(User).where(User.email == data.email.lower())):
+        raise HTTPException(status_code=409, detail="Email already registered")
+    values = data.model_dump(exclude={"password", "email"})
+    user = User(**values, email=data.email.lower(), password_hash=hasher.hash(data.password))
+    db.add(user)
+    db.flush()
+    return {"token": issue_token(db, user)}
+
+
+@app.post("/api/auth/login")
+def login(data: Login, db: Session = Depends(get_db)):
+    user = db.scalar(select(User).where(User.email == data.email.lower()))
+    if not user or not user.password_hash:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    try:
+        hasher.verify(user.password_hash, data.password)
+    except VerifyMismatchError:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    return {"token": issue_token(db, user)}
+
+
+@app.get("/api/profile")
+def profile(user: User = Depends(current_user)):
+    return {"id": user.id, "email": user.email, "diet": user.diet, "allergens": user.allergens,
+            "city": user.city, "budget": user.budget, "address": user.address, "lat": user.lat, "lng": user.lng}
+
+
+@app.put("/api/profile")
+def update_profile(data: Profile, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    validate_profile(data)
+    active = db.get(User, user.id)
+    for key, value in data.model_dump().items():
+        setattr(active, key, value)
+    db.commit()
+    return profile(active)
+
+
+@app.post("/api/chat")
+async def chat(data: ChatInput, user: User = Depends(current_user), authorization: str = Header()):
+    from fastapi.responses import StreamingResponse
+
+    async def events():
+        try:
+            async for name, payload in respond(user, authorization[7:].strip(), data.message):
+                yield f"event: {name}\ndata: {json.dumps(payload)}\n\n"
+        except Exception as exc:
+            yield f"event: error\ndata: {json.dumps({'detail': str(exc)[:300]})}\n\n"
+        yield "event: done\ndata: {}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@app.get("/api/restaurants")
+def restaurants(query: str = "", cuisine: str | None = None, max_price: int | None = None,
+                min_rating: float | None = None, max_eta_minutes: int | None = None, veg_only: bool = False,
+                user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return services.search_restaurants(db, user, query, cuisine, max_price, min_rating, max_eta_minutes, veg_only)
+
+
+@app.get("/api/restaurants/{restaurant_id}/menu")
+def menu(restaurant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return services.get_menu(db, user, restaurant_id)
+
+
+@app.get("/api/cart")
+def cart(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return services.cart_view(db, user)
+
+
+@app.put("/api/cart/items")
+def cart_item(data: CartChange, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return services.set_cart_item(db, user, data.dish_id, data.quantity, data.max_total, data.max_eta_minutes)
+
+
+@app.post("/api/orders/preview")
+def preview(data: PreviewInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return services.preview_order(db, user, data.high_value_approved, data.max_eta_minutes, data.max_total)
+
+
+@app.post("/api/orders")
+def place(data: PlaceInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return services.place_order(db, user, data.confirmation_id)
+
+
+@app.get("/api/orders/{order_id}")
+def track(order_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    services.simulate_orders(db)
+    return services.order_view(db, user, order_id)
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel(order_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return services.cancel_order(db, user, order_id)
+
+
+hosts = ["127.0.0.1:*", "localhost:*"] + [x.strip() for x in os.getenv("MCP_ALLOWED_HOSTS", "").split(",") if x.strip()]
+origins = ["http://127.0.0.1:*", "http://localhost:*"] + [x.strip() for x in os.getenv("MCP_ALLOWED_ORIGINS", "").split(",") if x.strip()]
+app.mount("/", mcp.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True,
+                                       transport_security=TransportSecuritySettings(allowed_hosts=hosts, allowed_origins=origins)))

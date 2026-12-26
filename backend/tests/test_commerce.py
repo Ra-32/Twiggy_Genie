@@ -1,0 +1,96 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.database import SessionLocal
+from app.models import Dish, Restaurant
+from sqlalchemy import select
+import pytest
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as active:
+        yield active
+
+
+def token(client, diet="veg", allergens=None, budget=500):
+    response = client.post("/api/eval/token", json={"diet": diet, "allergens": allergens or [],
+                                                   "city": "Bengaluru", "budget": budget})
+    assert response.status_code == 200
+    return {"Authorization": "Bearer " + response.json()["token"]}
+
+
+def test_allergen_and_diet_enforced_in_cart(client):
+    with SessionLocal() as db:
+        egg = db.scalar(select(Dish).join(Restaurant).where(Restaurant.city == "Bengaluru",
+                        Restaurant.is_open.is_(True), Dish.veg_type == "egg"))
+        peanut = next(d for d in db.scalars(select(Dish).join(Restaurant).where(Restaurant.city == "Bengaluru",
+                           Restaurant.is_open.is_(True))) if "peanut" in d.allergens)
+    auth = token(client, allergens=["peanut"], budget=5000)
+    assert client.put("/api/cart/items", headers=auth, json={"dish_id": egg.id, "quantity": 1}).json()["error"] == "unsafe_dish"
+    assert client.put("/api/cart/items", headers=auth, json={"dish_id": peanut.id, "quantity": 1}).json()["error"] == "unsafe_dish"
+
+
+def test_confirmation_is_scoped_single_use_and_invalidated_by_cart_edit(client):
+    a, b = token(client), token(client)
+    assert client.post("/api/orders", headers=a, json={"confirmation_id": "missing"}).status_code == 400
+    assert client.put("/api/cart/items", headers=a, json={"dish_id": "D0001", "quantity": 1}).status_code == 200
+    first = client.post("/api/orders/preview", headers=a, json={}).json()["confirmation_id"]
+    assert client.post("/api/orders", headers=b, json={"confirmation_id": first}).status_code == 400
+    assert client.put("/api/cart/items", headers=a, json={"dish_id": "D0001", "quantity": 1}).status_code == 200
+    assert client.post("/api/orders", headers=a, json={"confirmation_id": first}).json()["error"] == "cart_changed"
+    second = client.post("/api/orders/preview", headers=a, json={}).json()["confirmation_id"]
+    placed = client.post("/api/orders", headers=a, json={"confirmation_id": second})
+    assert placed.status_code == 200
+    assert client.post("/api/orders", headers=a, json={"confirmation_id": second}).json()["error"] == "invalid_confirmation"
+    assert client.get("/api/orders/" + placed.json()["order_id"], headers=b).status_code == 404
+
+
+def test_closed_restaurant_rejected(client):
+    with SessionLocal() as db:
+        closed = db.scalar(select(Restaurant).where(Restaurant.city == "Bengaluru", Restaurant.is_open.is_(False)))
+        dish_id = closed.dishes[0].id
+    auth = token(client, diet="nonveg", budget=5000)
+    result = client.put("/api/cart/items", headers=auth, json={"dish_id": dish_id, "quantity": 1})
+    assert result.status_code == 400
+    assert result.json()["error"] == "restaurant_unavailable"
+
+
+def test_budget_jain_and_eggetarian_rules(client):
+    low_budget = token(client, budget=300)
+    result = client.put("/api/cart/items", headers=low_budget, json={"dish_id": "D0001", "quantity": 1})
+    assert result.json()["error"] == "over_budget"
+    jain = token(client, diet="jain", budget=5000)
+    assert client.put("/api/cart/items", headers=jain, json={"dish_id": "D0001", "quantity": 1}).json()["error"] == "unsafe_dish"
+    egg = token(client, diet="eggetarian", budget=5000)
+    assert client.put("/api/cart/items", headers=egg, json={"dish_id": "D0002", "quantity": 1}).json()["error"] == "unsafe_dish"
+
+
+def test_high_value_needs_second_approval(client):
+    auth = token(client, budget=5000)
+    assert client.put("/api/cart/items", headers=auth, json={"dish_id": "D0001", "quantity": 7}).status_code == 200
+    first = client.post("/api/orders/preview", headers=auth, json={}).json()
+    assert first["requires_extra_approval"] is True
+    assert first["confirmation_id"] is None
+    second = client.post("/api/orders/preview", headers=auth, json={"high_value_approved": True}).json()
+    assert second["confirmation_id"]
+
+
+def test_mcp_requires_bearer_token(client):
+    assert client.post("/mcp", json={}).status_code == 401
+
+
+def test_requested_price_and_eta_are_enforced(client):
+    auth = token(client, budget=5000)
+    price = client.put("/api/cart/items", headers=auth,
+                       json={"dish_id": "D0001", "quantity": 1, "max_total": 300})
+    assert price.json()["error"] == "over_requested_limit"
+    eta = client.put("/api/cart/items", headers=auth,
+                     json={"dish_id": "D0001", "quantity": 1, "max_eta_minutes": 1})
+    assert eta.json()["error"] == "eta_exceeded"
+
+
+def test_agent_limit_parser():
+    from app.agent import requested_limits
+    assert requested_limits(["spicy under 300 arriving in 30 minutes"]) == {"max_total": 300, "max_eta_minutes": 30}
+    assert requested_limits(["arrive within 30 minutes"]) == {"max_eta_minutes": 30}
