@@ -1,33 +1,57 @@
-# Progress
+# Twiggy Genie checkpoint
 
-## Phase 1: inspection and architecture
+Saved December 26, 2026. Work paused at the user's request.
 
-- Dataset present at `data/raw/twiggy_genie_v1/`: 120 restaurants, 3,000 dishes, 40 intents. CSV and JSON row counts agree.
-- Python 3.13.7, uv 0.10.7, Node 24.14.0, npm 11.9.0, and Docker/Compose CLI are installed.
-- Existing `backend/.venv/Scripts/python.exe` works. `pip` is absent in that environment; use `uv pip` with its explicit Python path.
-- Docker initially needed elevated pipe access. Existing containers were inspected; none were running or using ports 5432/5050.
-- Git repository has no commits and no remote.
-- Architecture documented in `docs/ARCHITECTURE.md`.
+## Completed
 
-## Phase 2: local database setup
+- Dataset is present at `data/raw/twiggy_genie_v1/`: 120 restaurants, 3,000 dishes and 40 intents. IDs are preserved.
+- Existing `backend/.venv` was reused. Python dependencies are listed in `backend/requirements.txt`.
+- Docker Compose has PostgreSQL 16 and pgAdmin on local ports 5432 and 5050. The local `.env` is ignored by Git. pgAdmin's registered server is `Twiggy Genie local`.
+- PostgreSQL was confirmed to contain 12 tables, including restaurants (120 rows) and dishes (3,000 rows).
+- FastAPI API includes eval-token auth, signup/login, profile, restaurant search, menu, cart, preview, order, tracking and cancellation.
+- The eight required typed MCP tools are served over authenticated Streamable HTTP at `/mcp`.
+- Backend enforces diet, allergen, budget, requested price/ETA, closed restaurant, user isolation, confirmation expiry, single use, cart snapshot invalidation and high-value approval.
+- React/Vite app includes restaurant discovery, menus, Genie chat UI with SSE tool trace, live cart and confirmation UI. It includes a generated 3D dosa hero asset.
+- Eight backend integration tests passed. Frontend production build passed. Real MCP client smoke test discovered all eight tools and rejected an unsafe dish and invalid confirmation.
+- Git commits: `56ad347` local setup, `aa076bc` commerce/MCP, `d66d231` frontend/docs.
 
-- Added `docker-compose.yml` with PostgreSQL 16 and pgAdmin, bound to local ports 5432 and 5050.
-- Added `pgadmin/servers.json` so the local database is listed in pgAdmin.
-- Created an ignored local `.env` with unique passwords. `.env.example` documents the required variables.
-- Both containers are running. PostgreSQL is healthy and accepted a `twiggy` database connection. The pgAdmin login page returned HTTP 200.
-- Initial pgAdmin startup failed because the login address used a reserved `.local` domain; corrected it to `admin@twiggygenie.com`.
+## Pending
 
-## Next
+1. Backend and frontend processes were stopped for this pause. Database and pgAdmin were left as they were; Docker status could not be checked during checkpoint because Docker API access was denied.
+2. Port 8000 was not listening at the user's last check. Start backend with the commands below.
+3. Add a Groq key to the ignored `.env` at `GROQ_API_KEY=`. Do not put the key in Git or chat.
+4. Run `backend/scripts/evaluate.py --count 25`, inspect actual failures, improve agent behavior, and record real results.
+5. Verify UI flows in a browser and improve as requested.
+6. Connect the user's new public GitHub repository (no Git remote currently configured), push the real commit history.
+7. Deploy Vite frontend to Vercel, FastAPI plus MCP to Render, and PostgreSQL to Neon. Credentials and accounts are not yet available.
+8. Recheck MCP host/origin settings and production database migrations/seed before go-live.
 
-Add a Groq key to the ignored `.env`, then run the 25-intent Genie evaluation and fix observed failures. Review the storefront in a browser, verify CORS with the eventual Vercel domain, then deploy after the public GitHub remote and hosting credentials are available.
+## Resume commands (PowerShell, repo root)
 
-## Backend and web milestones
+```powershell
+docker compose up -d
+& 'backend/.venv/Scripts/alembic.exe' -c backend/alembic.ini upgrade head
+& 'backend/.venv/Scripts/python.exe' backend/scripts/seed.py
+& 'backend/.venv/Scripts/uvicorn.exe' app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+```
 
-- Added SQLAlchemy models and two Alembic migrations. Imported 120 restaurants and 3,000 dishes.
-- Added signup, login, eval token, profile, search, menu, cart, preview, place, tracking and cancellation API routes.
-- Added eight MCP tools with typed inputs and outputs. Verified from a real Streamable HTTP client.
-- Added backend diet, allergen, budget, requested price/ETA, closed-restaurant, confirmation and user-isolation checks. Eight integration tests pass.
-- Added a Groq MCP-client agent with server-controlled confirmation and an SSE tool trace. Without a Groq key, chat reports its configuration need clearly.
-- Added a responsive React storefront and an original 3D food hero image. `npm run build --prefix frontend` passes.
-- Started local frontend and backend at ports 5173 and 8000. pgAdmin is available at port 5050.
-- Evaluation script is written. Results are pending a Groq key; no success rate is claimed.
+In another terminal:
+
+```powershell
+npm run dev --prefix frontend
+```
+
+- Frontend: <http://127.0.0.1:5173>
+- API health: <http://127.0.0.1:8000/api/health>
+- MCP: <http://127.0.0.1:8000/mcp>
+- pgAdmin: <http://127.0.0.1:5050>
+- pgAdmin login and database password values are in `.env` (`PGADMIN_DEFAULT_EMAIL`, `PGADMIN_DEFAULT_PASSWORD`, `POSTGRES_PASSWORD`).
+
+## Walkthrough notes
+
+- Allergen/diet checks are in backend code at cart mutation and order placement; the LLM cannot override them.
+- Preview creates a five-minute, single-use confirmation tied to user, cart version and contents.
+- Cart changes invalidate the earlier preview; the backend compares current cart state to the saved snapshot.
+- Closed restaurants are checked during add and order placement.
+- Catalogue descriptions are removed before sending tool results to Groq; backend rules are authoritative. Avoid claiming there is a general-purpose injection detector.
+- Learn the request path, Groq tool-call loop through MCP, confirmation snapshot, and one real bug/fix from commit/test history.
