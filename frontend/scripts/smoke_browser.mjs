@@ -111,6 +111,14 @@ try {
   writeFileSync(mobile, Buffer.from(mobileShot.data, 'base64'))
   const mobileWidth = await evaluate('document.documentElement.scrollWidth')
   if (mobileWidth > 390) throw new Error(`Mobile horizontal overflow: ${mobileWidth}px`)
+  for (const width of [360, 768, 800, 1024, 1440]) {
+    await command('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width <= 768 })
+    await sleep(120)
+    const layout = await evaluate(`(() => { const panel = document.querySelector('.chat-panel').getBoundingClientRect(); const footer = document.querySelector('.chat-footer').getBoundingClientRect(); return { pageWidth: document.documentElement.scrollWidth, panelTop: panel.top, panelBottom: panel.bottom, footerBottom: footer.bottom, bodyOverflow: getComputedStyle(document.querySelector('.chat-body')).overflowY } })()`)
+    if (layout.pageWidth > width) throw new Error(`Horizontal overflow at ${width}px: ${layout.pageWidth}px`)
+    if (layout.footerBottom > layout.panelBottom + 2 || layout.bodyOverflow !== 'auto') throw new Error(`Chat composer or scrolling failed at ${width}px: ${JSON.stringify(layout)}`)
+    if (width >= 800 && layout.footerBottom > 902) throw new Error(`Chat input below viewport at ${width}px: ${JSON.stringify(layout)}`)
+  }
   console.log(`Browser smoke passed: profile, bill, simulated speech draft, group invite/guest/refresh/cart, responsive width. Screenshots: ${desktop}, ${mobile}`)
 } finally {
   socket?.close()

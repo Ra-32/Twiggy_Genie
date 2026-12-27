@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import secrets
 import httpx
@@ -221,7 +222,8 @@ async def chat(data: ChatInput, user: User = Depends(current_user), authorizatio
             async for name, payload in respond(user, authorization[7:].strip(), data.message):
                 yield f"event: {name}\ndata: {json.dumps(payload)}\n\n"
         except Exception as exc:
-            yield f"event: error\ndata: {json.dumps({'detail': str(exc)[:300]})}\n\n"
+            logging.getLogger(__name__).warning("Genie chat failed: %s", type(exc).__name__)
+            yield f"event: error\ndata: {json.dumps({'detail': 'Genie is temporarily unavailable. Please try again.'})}\n\n"
         yield "event: done\ndata: {}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream")
