@@ -23,6 +23,8 @@ Food discovery and ordering through a web chat or any MCP client. The same FastA
 
 Group orders add `group_orders` and `group_items` via migration `0003`. On an existing database run `& 'backend/.venv/Scripts/alembic.exe' -c backend/alembic.ini upgrade head`, then rebuild the API and web containers with `docker compose up -d --build api web`. No new Python or npm packages are needed.
 
+**Render migration recovery:** Old `0001` used current metadata and could create later tables early. The migration now limits `0001` to its original commerce tables; `0002` and `0003` verify compatible existing tables before skipping creation. No table or row is deleted and no Alembic revision is stamped manually. An incompatible existing table stops deployment with a specific error for inspection. Run `backend/tests/test_migrations.py` to check fresh and legacy schemas without touching Neon.
+
 ## Dashboard and Genie controls
 
 - Use the city selector in the header to switch among the six supported cities. Click the food preference pill or avatar to edit city, address, diet, allergens and default budget after login. City, diet or allergen changes clear the current cart for safety; all profile changes invalidate an earlier preview. A budget lower than the current cart total is rejected until the cart changes.
