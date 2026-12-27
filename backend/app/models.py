@@ -137,3 +137,26 @@ class Conversation(Base):
     history: Mapped[list] = mapped_column(JSON, default=list)
     pending_confirmation_id: Mapped[str | None] = mapped_column(String(36))
     awaiting_high_value: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class GroupOrder(Base):
+    __tablename__ = "group_orders"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    invite_code: Mapped[str] = mapped_column(String(48), unique=True, index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    restaurant_id: Mapped[str | None] = mapped_column(ForeignKey("restaurants.id"))
+    status: Mapped[str] = mapped_column(String(20), default="OPEN")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    items: Mapped[list["GroupItem"]] = relationship(back_populates="group", cascade="all, delete-orphan")
+
+
+class GroupItem(Base):
+    __tablename__ = "group_items"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    group_id: Mapped[str] = mapped_column(ForeignKey("group_orders.id"), index=True)
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"))
+    quantity: Mapped[int] = mapped_column(Integer)
+    guest_name: Mapped[str] = mapped_column(String(80))
+    allergens: Mapped[list] = mapped_column(JSON, default=list)
+    diet: Mapped[str] = mapped_column(String(20), default="nonveg")
+    group: Mapped[GroupOrder] = relationship(back_populates="items")

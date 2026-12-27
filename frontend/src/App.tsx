@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowRight, Check, ChevronDown, Clock3, Heart, MapPin, Minus, Plus, Search, Send, ShoppingBag, Sparkles, Star, UtensilsCrossed, X } from 'lucide-react'
+import { BonusPanel, VoiceControls } from './Bonuses'
 
 const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 type Profile = { diet: string; allergens: string[]; city: string; budget: number; email?: string | null }
@@ -121,6 +122,7 @@ function App() {
     </header>
 
     <main className="workspace">
+      <div className="bonus-strip"><VoiceControls onText={text => void sendChat(text)} latestReply={messages.filter(m => m.role === 'assistant').at(-1)?.text || ''}/>{profile && <BonusPanel token={token} restaurants={restaurants} onCartChange={() => { setPreview(null); void refresh() }}/>}</div>
       <section className="discovery">
         <div className="hero"><div className="hero-copy"><span className="eyebrow">YOUR TABLE IS READY</span><h1>Good food.<br /><em>Great instinct.</em></h1><p>Discover a new favourite, or tell Genie exactly what you’re in the mood for.</p><button className="hero-link" onClick={() => document.getElementById('chat-input')?.focus()}>Ask Genie <ArrowRight size={17} /></button></div><img src="/hero-dosa.png" alt="Masala dosa with chutneys" /></div>
         {timePicks?.suggestions.length ? <div className="moment-row"><div className="moment-title"><span className="eyebrow dark">A LITTLE RIGHT NOW</span><strong>{timePicks.moment} in {timePicks.city}</strong></div><div className="moment-picks">{timePicks.suggestions.slice(0, 3).map(p => <button key={p.dish.id} onClick={() => { const r = restaurants.find(x => x.id === p.restaurant_id); if (r) void openRestaurant(r) }}><span>{p.restaurant_name}</span><strong>{p.dish.name}</strong><small>₹{p.dish.price} · {p.delivery_eta_minutes} min</small></button>)}</div></div> : null}

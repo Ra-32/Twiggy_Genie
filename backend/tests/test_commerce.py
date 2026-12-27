@@ -94,3 +94,26 @@ def test_agent_limit_parser():
     from app.agent import requested_limits
     assert requested_limits(["spicy under 300 arriving in 30 minutes"]) == {"max_total": 300, "max_eta_minutes": 30}
     assert requested_limits(["arrive within 30 minutes"]) == {"max_eta_minutes": 30}
+
+
+def test_group_invite_guest_safety_owner_checkout_and_preview(client):
+    owner = token(client, diet="veg", budget=2000)
+    guest = token(client, diet="veg", budget=1000)
+    group = client.post("/api/groups", headers=owner, json={"restaurant_id": "R001"})
+    assert group.status_code == 200
+    code = group.json()["invite_code"]
+    assert client.get(f"/api/groups/{code}").status_code == 401
+    assert client.get(f"/api/groups/{code}", headers=owner).json()["is_owner"] is True
+    assert client.get(f"/api/groups/{code}", headers=guest).json()["is_owner"] is False
+    assert client.post(f"/api/groups/{code}/items", json={"guest_name": "Guest", "dish_id": "D0001", "quantity": 1}).status_code == 401
+    added = client.post(f"/api/groups/{code}/items", headers=guest,
+                        json={"guest_name": "Guest", "dish_id": "D0001", "quantity": 1})
+    assert added.status_code == 200
+    assert added.json()["items"][0]["guest_name"] == "Guest"
+    assert client.post(f"/api/groups/{code}/checkout", headers=guest).status_code == 404
+    moved = client.post(f"/api/groups/{code}/checkout", headers=owner)
+    assert moved.status_code == 200
+    assert moved.json()["cart"]["total"] == 343
+    assert client.post("/api/orders/preview", headers=owner, json={}).json()["confirmation_id"]
+    assert client.post(f"/api/groups/{code}/items", headers=guest,
+                       json={"guest_name": "Guest", "dish_id": "D0001", "quantity": 1}).status_code == 404

@@ -1,6 +1,9 @@
 import asyncio
 import json
 import os
+import secrets
+import httpx
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
 from argon2.exceptions import VerifyMismatchError
@@ -12,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .auth import DIETS, current_user, hasher, issue_token
 from .database import SessionLocal, get_db
-from .models import User
+from .models import User, GroupOrder, GroupItem, Dish, Restaurant, CartItem
 from . import services
 from .mcp_server import mcp
 from .database import SessionLocal
@@ -117,6 +120,16 @@ class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
 
 
+class GroupContribution(BaseModel):
+    guest_name: str = Field(min_length=1, max_length=80)
+    dish_id: str
+    quantity: int = Field(ge=1, le=10)
+
+
+class GroupCreate(BaseModel):
+    restaurant_id: str
+
+
 @app.exception_handler(services.RuleError)
 async def rule_error_handler(_, exc: services.RuleError):
     from fastapi.responses import JSONResponse
@@ -212,6 +225,102 @@ def restaurants(query: str = "", cuisine: str | None = None, max_price: int | No
 @app.get("/api/recommendations/time-of-day")
 def time_recommendations(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return services.time_of_day_picks(db, user)
+
+
+@app.get("/api/recommendations/weather")
+async def weather_recommendations(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    lat, lng = services.CITY_CENTERS[user.city]
+    try:
+        async with httpx.AsyncClient(timeout=4) as client:
+            response = await client.get("https://api.open-meteo.com/v1/forecast",
+                params={"latitude": lat, "longitude": lng, "current": "temperature_2m,precipitation,weather_code"})
+            response.raise_for_status()
+            current = response.json()["current"]
+    except (httpx.HTTPError, KeyError, ValueError):
+        return {"available": False, "message": "Weather suggestions are temporarily unavailable."}
+    code = current.get("weather_code", 0); rain = current.get("precipitation", 0) > 0 or code in {51,53,55,61,63,65,80,81,82}
+    temp = current.get("temperature_2m", 25)
+    moment = "rainy day comfort food" if rain else "cool day warm picks" if temp < 20 else "sunny day light bites" if temp > 32 else "weather-friendly picks"
+    keywords = ("soup", "noodles", "chai", "pakora", "biryani") if rain else ("salad", "juice", "lassi", "fruit", "chaat") if temp > 32 else ("soup", "tea", "coffee", "dosa")
+    picks = services.time_of_day_picks(db, user, limit=20)["suggestions"]
+    picks.sort(key=lambda x: (not any(word in x["dish"]["name"].lower() for word in keywords), -x["dish"]["rating"]))
+    return {"available": True, "moment": moment, "temperature_c": temp,
+            "suggestions": picks[:4]}
+
+
+def group_view(group: GroupOrder, db: Session):
+    lines = []
+    total = 0
+    for item in group.items:
+        dish = db.get(Dish, item.dish_id)
+        lines.append({"dish_id": dish.id, "name": dish.name, "price": dish.price,
+                      "quantity": item.quantity, "guest_name": item.guest_name})
+        total += dish.price * item.quantity
+    return {"invite_code": group.invite_code, "status": group.status,
+            "restaurant_id": group.restaurant_id, "items": lines, "total": total}
+
+
+@app.post("/api/groups")
+def create_group(data: GroupCreate, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    restaurant = db.get(Restaurant, data.restaurant_id)
+    if not restaurant or restaurant.city != user.city or not restaurant.is_open:
+        raise HTTPException(400, "Choose an open restaurant in your city")
+    group = GroupOrder(invite_code=secrets.token_urlsafe(18), owner_id=user.id, restaurant_id=restaurant.id)
+    db.add(group); db.commit(); db.refresh(group)
+    return group_view(group, db)
+
+
+@app.get("/api/groups/{invite_code}")
+def read_group(invite_code: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    group = db.scalar(select(GroupOrder).where(GroupOrder.invite_code == invite_code))
+    if not group or group.status != "OPEN":
+        raise HTTPException(404, "Group link is invalid or closed")
+    return {**group_view(group, db), "is_owner": group.owner_id == user.id}
+
+
+@app.post("/api/groups/{invite_code}/items")
+def contribute_group(invite_code: str, data: GroupContribution, guest: User = Depends(current_user),
+                     db: Session = Depends(get_db)):
+    group = db.scalar(select(GroupOrder).where(GroupOrder.invite_code == invite_code).with_for_update())
+    if not group or group.status != "OPEN": raise HTTPException(404, "Group link is invalid or closed")
+    owner = db.get(User, group.owner_id); dish = db.get(Dish, data.dish_id)
+    if not dish: raise HTTPException(404, "Dish not found")
+    restaurant = db.get(Restaurant, dish.restaurant_id)
+    if restaurant.city != owner.city or not restaurant.is_open: raise HTTPException(400, "Restaurant unavailable")
+    if guest.city != owner.city: raise HTTPException(400, "Guest must order in the group's city")
+    services.enforce_safe(guest, dish); services.enforce_safe(owner, dish)
+    if group.restaurant_id and group.restaurant_id != restaurant.id: raise HTTPException(400, "Group order uses one restaurant")
+    group.restaurant_id = restaurant.id
+    group.items.append(GroupItem(dish_id=dish.id, quantity=data.quantity, guest_name=data.guest_name,
+                                 diet=guest.diet, allergens=guest.allergens))
+    db.commit()
+    return group_view(group, db)
+
+
+@app.post("/api/groups/{invite_code}/checkout")
+def checkout_group(invite_code: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    group = db.scalar(select(GroupOrder).where(GroupOrder.invite_code == invite_code,
+                         GroupOrder.owner_id == user.id).with_for_update())
+    if not group or group.status != "OPEN": raise HTTPException(404, "Open group not found")
+    view = group_view(group, db)
+    if not view["items"]: raise HTTPException(400, "Group order is empty")
+    cart = services.cart_for_user(db, user, lock=True)
+    if cart.items and cart.restaurant_id != group.restaurant_id: raise HTTPException(400, "Clear your other restaurant cart first")
+    quantities = {item.dish_id: item.quantity for item in cart.items}
+    for line in view["items"]:
+        dish = db.get(Dish, line["dish_id"]); services.enforce_safe(user, dish)
+        quantities[dish.id] = quantities.get(dish.id, 0) + line["quantity"]
+    if any(q > 20 for q in quantities.values()): raise HTTPException(400, "Dish quantity exceeds 20")
+    if sum(db.get(Dish, dish_id).price * q for dish_id, q in quantities.items()) > user.budget:
+        raise HTTPException(400, "Combined cart exceeds owner's budget")
+    existing = {item.dish_id: item for item in cart.items}
+    for dish_id, quantity in quantities.items():
+        if dish_id in existing: existing[dish_id].quantity = quantity
+        else: cart.items.append(CartItem(dish_id=dish_id, quantity=quantity))
+    cart.restaurant_id = group.restaurant_id; cart.version += 1
+    group.status = "CHECKOUT"
+    db.commit()
+    return {"cart": services.cart_view(db, user), "message": "Review and confirm in your personal cart."}
 
 
 @app.get("/api/restaurants/{restaurant_id}/menu")

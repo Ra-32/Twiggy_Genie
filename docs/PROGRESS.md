@@ -67,3 +67,11 @@ npm run dev --prefix frontend
 - Local packaged app URLs: web `http://127.0.0.1:8080`, API `http://127.0.0.1:8000`, MCP `http://127.0.0.1:8000/mcp`, pgAdmin `http://127.0.0.1:5050`.
 - Not done: public GitHub push, Docker Hub push, remote HTTPS deployment, Claude Desktop connection to a public MCP endpoint, voice/ speech input, group ordering, weather suggestions, and manual viewport walkthrough. No remote is set.
 - User asked not to push to GitHub. Keep all credentials private. Only source, dataset, Docker definitions and docs should be committed; `.env`, caches, logs and generated build/dependency folders must stay ignored.
+
+## Bonus continuation
+
+- Added a Hindi/Hinglish response instruction to the existing Groq agent. English, Hindi and Hinglish requests reached chat in the live container, but Groq returned HTTP 429 for each, so multilingual reply quality remains unverified.
+- Added browser-native microphone input, language choice and optional spoken replies. Frontend production build passed; a physical microphone/browser check is still needed.
+- Added shareable group orders, authenticated guest contributions, server-side diet/allergen checks for guest and owner, owner-only checkout into the normal cart, and a refresh button for combined items. Migration `0003` is applied locally. Integration test and live HTTP workflow passed.
+- Added Open-Meteo weather suggestions with time-based fallback. Live API returned suggestions; the weather strip is included in the web build.
+- After the bonus changes, backend tests passed 9/9 and the real MCP smoke client found all eight tools. Docker web and API images rebuilt, and the storefront returned HTTP 200. No remote push or deployment was done.
