@@ -70,8 +70,8 @@ export function VoiceControls({ onTranscript, latestReply }: { onTranscript: (te
   return <div className="bonus-controls chat-voice">
     <select aria-label="Voice language" value={language} onChange={e => setLanguage(e.target.value)}><option value="en-IN">English / Hinglish</option><option value="hi-IN">Hindi</option></select>
     <button type="button" className={`voice-button ${listening ? 'listening' : ''}`} onClick={listen} aria-label="Speak your order"><Mic size={15}/> {listening ? 'Stop' : 'Speak to draft'}</button>
-    <button type="button" onClick={() => setSpeak(!speak)}><Volume2 size={15}/> Replies {speak ? 'on' : 'off'}</button>
-    {status && <small role="status">{status}{heard && <span className="voice-heard"> Heard: “{heard}”</span>}</small>}
+    <button type="button" onClick={() => setSpeak(!speak)} aria-label="Read Genie replies aloud"><Volume2 size={15}/> Read replies {speak ? 'on' : 'off'}</button>
+    <small role="status">{status || 'To dictate, click Speak to draft. Read replies only controls audio playback.'}{heard && <span className="voice-heard"> Heard: “{heard}”</span>}</small>
   </div>
 }
 
