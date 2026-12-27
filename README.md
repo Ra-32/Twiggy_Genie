@@ -10,9 +10,13 @@ Food discovery and ordering through a web chat or any MCP client. The same FastA
 - React storefront has search, menus, live cart, chat trace, and confirmation UI.
 - Genie chat requires a Groq key to produce AI replies. API and MCP work without one.
 - Local verification: **8 backend integration tests passed**, frontend production build passed, and a real MCP client discovered all eight tools and rejected an invalid confirmation.
-- Dataset intent evaluation: **pending Groq key**. No task success or cost numbers are claimed yet.
+- Dataset evaluation: **25/25 passed (100%)**, zero detected violations; average 1.6 tool calls and 21.69 seconds. Groq rate limits affected latency. Token counts are in `docs/eval-results.json`; dollar cost is unavailable because no verified model rate was recorded. Checks are deterministic and do not prove subjective food quality.
+- Distinctive feature: “A little right now” uses India local time to recommend breakfast, lunch, snack or dinner dishes. Suggestions are filtered by the user's city, diet, allergens and budget.
+- Docker packaging: API and web images build locally. They have not been pushed to Docker Hub.
 
 ## Local start (Windows PowerShell)
+
+For a concise folder map, learning notes, Docker Hub steps and the MCP client setup, read [docs/PROJECT_GUIDE.md](docs/PROJECT_GUIDE.md).
 
 From the repository root:
 
@@ -22,6 +26,8 @@ docker compose up -d
 & 'backend/.venv/Scripts/python.exe' backend/scripts/seed.py
 & 'backend/.venv/Scripts/uvicorn.exe' app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
+
+To run all packaged services locally, build and start them with `docker compose up -d --build`. The packaged web app runs on port 8080; host development mode below uses port 5173.
 
 Open a second terminal:
 

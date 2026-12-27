@@ -9,6 +9,7 @@ type CartItem = { dish_id: string; name: string; quantity: number; unit_price: n
 type Cart = { restaurant_id: string | null; restaurant_name: string | null; items: CartItem[]; total: number; delivery_eta_minutes: number | null; budget: number }
 type Message = { role: 'user' | 'assistant'; text: string; trace?: { name: string; result?: unknown }[] }
 type Preview = Cart & { confirmation_id: string | null; requires_extra_approval: boolean }
+type TimePick = { moment: string; city: string; suggestions: { restaurant_id: string; restaurant_name: string; cuisine: string; dish: Dish; delivery_eta_minutes: number }[] }
 const cities = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune']
 const initialCart: Cart = { restaurant_id: null, restaurant_name: null, items: [], total: 0, delivery_eta_minutes: null, budget: 500 }
 
@@ -35,16 +36,18 @@ function App() {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [orderId, setOrderId] = useState('')
   const [orderStatus, setOrderStatus] = useState('')
+  const [timePicks, setTimePicks] = useState<TimePick | null>(null)
 
   const refresh = useCallback(async () => {
     if (!token) return
     try {
-      const [p, r, c] = await Promise.all([
+      const [p, r, c, picks] = await Promise.all([
         request<Profile>('/api/profile', token),
         request<Restaurant[]>('/api/restaurants', token),
         request<Cart>('/api/cart', token),
+        request<TimePick>('/api/recommendations/time-of-day', token),
       ])
-      setProfile(p); setRestaurants(r); setCart(c)
+      setProfile(p); setRestaurants(r); setCart(c); setTimePicks(picks)
     } catch (error) { setNotice((error as Error).message) }
   }, [token])
   useEffect(() => { void refresh() }, [refresh])
@@ -120,6 +123,7 @@ function App() {
     <main className="workspace">
       <section className="discovery">
         <div className="hero"><div className="hero-copy"><span className="eyebrow">YOUR TABLE IS READY</span><h1>Good food.<br /><em>Great instinct.</em></h1><p>Discover a new favourite, or tell Genie exactly what you’re in the mood for.</p><button className="hero-link" onClick={() => document.getElementById('chat-input')?.focus()}>Ask Genie <ArrowRight size={17} /></button></div><img src="/hero-dosa.png" alt="Masala dosa with chutneys" /></div>
+        {timePicks?.suggestions.length ? <div className="moment-row"><div className="moment-title"><span className="eyebrow dark">A LITTLE RIGHT NOW</span><strong>{timePicks.moment} in {timePicks.city}</strong></div><div className="moment-picks">{timePicks.suggestions.slice(0, 3).map(p => <button key={p.dish.id} onClick={() => { const r = restaurants.find(x => x.id === p.restaurant_id); if (r) void openRestaurant(r) }}><span>{p.restaurant_name}</span><strong>{p.dish.name}</strong><small>₹{p.dish.price} · {p.delivery_eta_minutes} min</small></button>)}</div></div> : null}
         <div className="section-heading"><div><span className="eyebrow dark">NEAR YOU</span><h2>Explore restaurants</h2></div><span className="result-count">{shown.length} places</span></div>
         <div className="searchbox"><Search size={18} /><input aria-label="Search restaurants" placeholder="Search restaurants or cuisines" value={query} onChange={e => setQuery(e.target.value)} /></div>
         <div className="chips">{cuisines.map(c => <button key={c} className={`chip ${c === cuisine ? 'active' : ''}`} onClick={() => setCuisine(c)}>{c}</button>)}</div>

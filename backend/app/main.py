@@ -209,6 +209,11 @@ def restaurants(query: str = "", cuisine: str | None = None, max_price: int | No
     return services.search_restaurants(db, user, query, cuisine, max_price, min_rating, max_eta_minutes, veg_only)
 
 
+@app.get("/api/recommendations/time-of-day")
+def time_recommendations(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return services.time_of_day_picks(db, user)
+
+
 @app.get("/api/restaurants/{restaurant_id}/menu")
 def menu(restaurant_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return services.get_menu(db, user, restaurant_id)

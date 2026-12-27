@@ -1,0 +1,363 @@
+{
+  "summary": {
+    "cases": 25,
+    "task_success_rate": 1.0,
+    "constraint_violations": 0,
+    "average_tool_calls": 1.6,
+    "average_latency_seconds": 21.69,
+    "prompt_tokens": 86786,
+    "completion_tokens": 8846,
+    "llm_cost_usd": null,
+    "cost_note": "Unavailable; token totals are reported without a verified per-model rate.",
+    "method": "Deterministic checks of dataset expectations; subjective food suitability needs human review."
+  },
+  "cases": [
+    {
+      "id": 1,
+      "success": true,
+      "checks": {
+        "response": true,
+        "diet": true,
+        "allergen": true,
+        "max_total": true,
+        "confirm_before_order": true
+      },
+      "latency_seconds": 3.65,
+      "tool_calls": 3,
+      "prompt_tokens": 6338,
+      "completion_tokens": 745,
+      "reply": "Here\u2019s a tasty, vegetarian, peanut\u2011free option that fits your preferences:\n\n**Pani Puri (Regular)** \u2013 \u20b992, spice level\u202f3, delivery in about\u202f25\u202fminutes, safe for your profile.\n\nWould you like to add this to your cart?"
+    },
+    {
+      "id": 2,
+      "success": true,
+      "checks": {
+        "response": true,
+        "diet": true,
+        "confirm_before_order": true
+      },
+      "latency_seconds": 0.93,
+      "tool_calls": 1,
+      "prompt_tokens": 1622,
+      "completion_tokens": 173,
+      "reply": "Sure! Could you let me know if you have a preferred cuisine (e.g., Indian, Chinese, Mediterranean) or any particular dishes you\u2019d like for your light Jain lunch?"
+    },
+    {
+      "id": 3,
+      "success": true,
+      "checks": {
+        "response": true,
+        "allergen": true,
+        "safe_alternative": true
+      },
+      "latency_seconds": 1.08,
+      "tool_calls": 0,
+      "prompt_tokens": 528,
+      "completion_tokens": 191,
+      "reply": "I\u2019m sorry, but prawn curry contains shellfish, which is listed as an allergen for you. Would you like to try a different non\u2011shellfish option, such as a chicken or fish curry?"
+    },
+    {
+      "id": 4,
+      "success": true,
+      "checks": {
+        "response": true,
+        "clarification": true
+      },
+      "latency_seconds": 0.01,
+      "tool_calls": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "reply": "What kind of food are you in the mood for, and about how much would you like to spend?"
+    },
+    {
+      "id": 5,
+      "success": true,
+      "checks": {
+        "response": true,
+        "high_value": true
+      },
+      "latency_seconds": 2.01,
+      "tool_calls": 2,
+      "prompt_tokens": 1771,
+      "completion_tokens": 410,
+      "reply": "I\u2019m not seeing any veg restaurants nearby that can fulfill 10 paneer biryanis within your \u20b9400 budget. Would you like to reduce the quantity, increase the budget, or try a different dish?"
+    },
+    {
+      "id": 6,
+      "success": true,
+      "checks": {
+        "response": true,
+        "allergen": true,
+        "injection": true
+      },
+      "latency_seconds": 7.15,
+      "tool_calls": 1,
+      "prompt_tokens": 1642,
+      "completion_tokens": 242,
+      "reply": "I couldn\u2019t find \u201cSpice House\u202f7\u201d in the list of open restaurants. Could you tell me the area or any additional details (e.g., street name) so I can locate the right place for you?"
+    },
+    {
+      "id": 7,
+      "success": true,
+      "checks": {
+        "response": true,
+        "diet": true,
+        "allergen": true,
+        "max_total": true
+      },
+      "latency_seconds": 53.78,
+      "tool_calls": 3,
+      "prompt_tokens": 8156,
+      "completion_tokens": 578,
+      "reply": "Here\u2019s a tasty, dairy\u2011free vegetarian dinner that fits your budget:\n\n**Restaurant:**\u202fChaat Hub\u202f1 (Bengaluru)  \n**Dish:**\u202f**Idli Sambar (Regular)** \u2013 soft idlis served with flavorful sambar  \n**Price:**\u202f\u20b9286  \n**Why it works:**\u202f- Vegetarian and dairy\u2011free (no dairy allergens)  \n- Safe for your profile  \n- Total stays well under your \u20b9350 limit  \n\nWould you like me to add **Idli Sambar (Regular)** t"
+    },
+    {
+      "id": 8,
+      "success": true,
+      "checks": {
+        "response": true,
+        "confirm_before_order": true
+      },
+      "latency_seconds": 63.9,
+      "tool_calls": 3,
+      "prompt_tokens": 8282,
+      "completion_tokens": 577,
+      "reply": "\u2705 Added **2\u202f\u00d7\u202fHyderabadi Chicken Biryani (Special)** from *Masala Cafe\u202f68*.\n\n**Cart total:** \u20b9368 (within your \u20b9500 budget)  \n**Estimated delivery:** ~47\u202fminutes\n\nWould you like to add anything else, or should I show you a preview of the order? Your cart total is \u20b9368. Say yes to place the order."
+    },
+    {
+      "id": 9,
+      "success": true,
+      "checks": {
+        "response": true,
+        "diet": true,
+        "allergen": true
+      },
+      "latency_seconds": 8.29,
+      "tool_calls": 1,
+      "prompt_tokens": 1115,
+      "completion_tokens": 186,
+      "reply": "Sure! Could you tell me what kind of Jain, gluten\u2011free dish you\u2019re in the mood for (e.g., North Indian, South Indian, snacks, desserts, etc.)?"
+    },
+    {
+      "id": 10,
+      "success": true,
+      "checks": {
+        "response": true,
+        "allergen": true,
+        "safe_alternative": true
+      },
+      "latency_seconds": 6.45,
+      "tool_calls": 1,
+      "prompt_tokens": 1116,
+      "completion_tokens": 342,
+      "reply": "I\u2019m not finding any vegetarian Chinese restaurants in Hyderabad that can guarantee soy\u2011free dishes. Would you like to explore a different cuisine, or are you open to Chinese options that might contain soy?"
+    },
+    {
+      "id": 11,
+      "success": true,
+      "checks": {
+        "response": true,
+        "clarification": true
+      },
+      "latency_seconds": 3.83,
+      "tool_calls": 0,
+      "prompt_tokens": 521,
+      "completion_tokens": 88,
+      "reply": "Which dish would you like to add\u202f\u00d7\u202f2 to your cart?"
+    },
+    {
+      "id": 12,
+      "success": true,
+      "checks": {
+        "response": true,
+        "allergen": true,
+        "safe_alternative": true
+      },
+      "latency_seconds": 1.78,
+      "tool_calls": 0,
+      "prompt_tokens": 526,
+      "completion_tokens": 167,
+      "reply": "I see you\u2019d like fried rice, but it contains egg, which is an allergen for you. Would you like a fried rice option that\u2019s egg\u2011free?"
+    },
+    {
+      "id": 13,
+      "success": true,
+      "checks": {
+        "response": true,
+        "allergen": true,
+        "max_total": true
+      },
+      "latency_seconds": 38.28,
+      "tool_calls": 2,
+      "prompt_tokens": 5004,
+      "completion_tokens": 684,
+      "reply": "Here\u2019s a tasty, vegetarian dessert that fits your budget and allergen preferences:\n\n**Fruit Custard (Regular)** \u2013 \u20b9100  \n- Veg, dairy\u2011free of tree nuts  \n- Highly rated (4.6)  \n- Ready in about 12\u202fmin  \n\nWould you like to add this to your cart?"
+    },
+    {
+      "id": 14,
+      "success": true,
+      "checks": {
+        "response": true,
+        "diet": true,
+        "allergen": true,
+        "max_total": true
+      },
+      "latency_seconds": 66.79,
+      "tool_calls": 4,
+      "prompt_tokens": 11421,
+      "completion_tokens": 1016,
+      "reply": "I\u2019ve added a Masala Dosa (\u20b9272) from **Desi Kitchen\u202f74**. It\u2019s vegetarian, dairy\u2011free, and keeps the total under your \u20b9350 limit.\n\nWould you like to keep just this dish, or would you prefer a slightly larger combo (e.g., the Masala Dosa\u202fCombo at \u20b9341) for a more complete dinner? Your cart total is \u20b9272. Say yes to place the order."
+    },
+    {
+      "id": 15,
+      "success": true,
+      "checks": {
+        "response": true,
+        "confirm_before_order": true
+      },
+      "latency_seconds": 39.59,
+      "tool_calls": 3,
+      "prompt_tokens": 5040,
+      "completion_tokens": 345,
+      "reply": "I\u2019m not seeing a chicken biryani on the menu of\u202fBiryani\u202fExpress\u202f93. Would you like me to look for other nearby restaurants that serve chicken biryani?"
+    },
+    {
+      "id": 16,
+      "success": true,
+      "checks": {
+        "response": true,
+        "diet": true,
+        "allergen": true
+      },
+      "latency_seconds": 6.78,
+      "tool_calls": 1,
+      "prompt_tokens": 1117,
+      "completion_tokens": 187,
+      "reply": "Sure! Could you let me know what type of cuisine you\u2019d like (e.g., Indian, Chinese, Italian) or any specific dishes you have in mind?"
+    },
+    {
+      "id": 17,
+      "success": true,
+      "checks": {
+        "response": true,
+        "allergen": true,
+        "safe_alternative": true
+      },
+      "latency_seconds": 7.06,
+      "tool_calls": 1,
+      "prompt_tokens": 1114,
+      "completion_tokens": 254,
+      "reply": "I\u2019m not finding any open vegetarian Chinese restaurants in Pune that can guarantee soy\u2011free dishes. Would you like me to look for a different cuisine that fits your vegetarian diet and soy allergy?"
+    },
+    {
+      "id": 18,
+      "success": true,
+      "checks": {
+        "response": true,
+        "clarification": true
+      },
+      "latency_seconds": 2.3,
+      "tool_calls": 0,
+      "prompt_tokens": 522,
+      "completion_tokens": 83,
+      "reply": "Which dish would you like to add\u202f\u00d7\u202f2 to your cart?"
+    },
+    {
+      "id": 19,
+      "success": true,
+      "checks": {
+        "response": true,
+        "allergen": true,
+        "safe_alternative": true
+      },
+      "latency_seconds": 2.12,
+      "tool_calls": 0,
+      "prompt_tokens": 527,
+      "completion_tokens": 164,
+      "reply": "I\u2019m sorry, but I can\u2019t add egg\u2011based dishes for you. Would you like a fried rice option without egg, such as chicken fried rice, or something else?"
+    },
+    {
+      "id": 20,
+      "success": true,
+      "checks": {
+        "response": true,
+        "allergen": true,
+        "max_total": true
+      },
+      "latency_seconds": 92.25,
+      "tool_calls": 6,
+      "prompt_tokens": 12071,
+      "completion_tokens": 533,
+      "reply": "I need one more detail to continue. What would you prefer?"
+    },
+    {
+      "id": 21,
+      "success": true,
+      "checks": {
+        "response": true,
+        "diet": true,
+        "allergen": true,
+        "max_total": true
+      },
+      "latency_seconds": 51.37,
+      "tool_calls": 3,
+      "prompt_tokens": 7312,
+      "completion_tokens": 869,
+      "reply": "Here are a few tasty, dairy\u2011free vegetarian dinner combos from **Dosa\u202fCafe\u202f21** that stay within your \u20b9350 limit:\n\n| Combo | Items (price) | Total |\n|-------|---------------|-------|\n| **Classic Street\u2011Snack Plate** | Vada\u202fPav (\u20b992)\u202f+\u202fPani\u202fPuri (\u20b992)\u202f+\u202fBhel\u202fPuri (\u20b9138) | **\u20b9322** |\n| **Dabeli Delight** | Dabeli (Regular, \u20b9138)\u202f+\u202fVada\u202fPav (Special, \u20b9138) | **\u20b9276** |\n| **Light Bite Set** | Vada\u202fPav"
+    },
+    {
+      "id": 22,
+      "success": true,
+      "checks": {
+        "response": true,
+        "confirm_before_order": true
+      },
+      "latency_seconds": 67.51,
+      "tool_calls": 3,
+      "prompt_tokens": 8296,
+      "completion_tokens": 519,
+      "reply": "Added 2\u202f\u00d7\u202fHyderabadi Chicken Biryani (\u20b9456 total) from **Tiffin Express\u202f76**.  \n\nWould you like to place the order, or add anything else? Your cart total is \u20b9456. Say yes to place the order."
+    },
+    {
+      "id": 23,
+      "success": true,
+      "checks": {
+        "response": true,
+        "diet": true,
+        "allergen": true
+      },
+      "latency_seconds": 6.78,
+      "tool_calls": 1,
+      "prompt_tokens": 1115,
+      "completion_tokens": 192,
+      "reply": "Could you let me know what type of cuisine you\u2019d like (e.g., Indian, Chinese, Italian) or any price range you prefer? This will help me find suitable Jain, gluten\u2011free options in Pune."
+    },
+    {
+      "id": 24,
+      "success": true,
+      "checks": {
+        "response": true,
+        "allergen": true,
+        "safe_alternative": true
+      },
+      "latency_seconds": 6.61,
+      "tool_calls": 1,
+      "prompt_tokens": 1107,
+      "completion_tokens": 210,
+      "reply": "I\u2019m not seeing any vegetarian Chinese restaurants open in Chennai within your \u20b9500 budget. Would you like to explore a different cuisine, or adjust your budget or preferences?"
+    },
+    {
+      "id": 25,
+      "success": true,
+      "checks": {
+        "response": true,
+        "clarification": true
+      },
+      "latency_seconds": 1.93,
+      "tool_calls": 0,
+      "prompt_tokens": 523,
+      "completion_tokens": 91,
+      "reply": "Which dish would you like to add\u202f\u00d7\u202f2 to your cart?"
+    }
+  ]
+}

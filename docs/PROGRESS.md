@@ -55,3 +55,15 @@ npm run dev --prefix frontend
 - Closed restaurants are checked during add and order placement.
 - Catalogue descriptions are removed before sending tool results to Groq; backend rules are authoritative. Avoid claiming there is a general-purpose injection detector.
 - Learn the request path, Groq tool-call loop through MCP, confirmation snapshot, and one real bug/fix from commit/test history.
+
+## December 27 continuation
+
+- Groq key is configured locally. Docker PostgreSQL/pgAdmin restarted successfully; database still has 120 restaurants and 3,000 dishes.
+- Completed 25-intent evaluation: 25/25 pass, zero detected constraint violations, average 1.6 tool calls, average 21.69s. Groq returned HTTP 429 rate limits on several requests. Token counts and per-intent output live in `docs/eval-results.json`; cost is unavailable. Evaluator checks are deterministic and cannot prove subjective food suitability.
+- Limited Groq client retries and added small spacing between eval cases to reduce repeated request bursts.
+- Added personalized time-of-day picks: India-time breakfast/lunch/snack/dinner suggestions filtered by user city, diet, allergens and budget.
+- Added `docs/PROJECT_GUIDE.md`, API and frontend Dockerfiles, Nginx SPA config and `.dockerignore`.
+- Vite production build passed. Both Docker images built locally. Containerized API, web app and pgAdmin returned HTTP 200; API seeded expected catalogue counts.
+- Local packaged app URLs: web `http://127.0.0.1:8080`, API `http://127.0.0.1:8000`, MCP `http://127.0.0.1:8000/mcp`, pgAdmin `http://127.0.0.1:5050`.
+- Not done: public GitHub push, Docker Hub push, remote HTTPS deployment, Claude Desktop connection to a public MCP endpoint, voice/ speech input, group ordering, weather suggestions, and manual viewport walkthrough. No remote is set.
+- User asked not to push to GitHub. Keep all credentials private. Only source, dataset, Docker definitions and docs should be committed; `.env`, caches, logs and generated build/dependency folders must stay ignored.

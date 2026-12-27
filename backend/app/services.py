@@ -1,5 +1,6 @@
 import math
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,6 +13,32 @@ CITY_CENTERS = {
     "Chennai": (13.0827, 80.2707), "Pune": (18.5204, 73.8567),
 }
 STATUS_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+
+
+def time_of_day_picks(db: Session, user: User, limit: int = 6) -> dict:
+    local_hour = datetime.now(ZoneInfo("Asia/Kolkata")).hour
+    if 5 <= local_hour < 11:
+        moment, keywords = "breakfast", ("dosa", "idli", "upma", "poha", "pancake", "toast")
+    elif 11 <= local_hour < 16:
+        moment, keywords = "lunch", ("thali", "biryani", "meal", "rice", "curry", "wrap")
+    elif 16 <= local_hour < 19:
+        moment, keywords = "snack time", ("chaat", "snack", "samosa", "fries", "sandwich", "roll")
+    else:
+        moment, keywords = "dinner", ("biryani", "dosa", "curry", "noodles", "pizza", "thali")
+    restaurants = db.scalars(select(Restaurant).where(Restaurant.city == user.city, Restaurant.is_open.is_(True))).all()
+    choices = []
+    for restaurant in restaurants:
+        for dish in restaurant.dishes:
+            if not safe_for_user(user, dish) or dish.price > user.budget:
+                continue
+            eta = dish.prep_minutes + travel_minutes(user, restaurant)
+            if any(word in dish.name.lower() for word in keywords):
+                choices.append((dish.rating, -eta, restaurant, dish, eta))
+    choices.sort(key=lambda x: (-x[0], x[1]))
+    return {"moment": moment, "city": user.city, "suggestions": [
+        {"restaurant_id": r.id, "restaurant_name": r.name, "cuisine": r.cuisine,
+         "dish": dish_dict(d, user, r), "delivery_eta_minutes": eta}
+        for _, _, r, d, eta in choices[:limit]]}
 
 
 class RuleError(Exception):

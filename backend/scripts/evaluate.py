@@ -3,6 +3,7 @@ import argparse
 import json
 import statistics
 import time
+import random
 from pathlib import Path
 
 import httpx
@@ -71,7 +72,7 @@ def main():
     if len(cases) < 25:
         raise SystemExit("Evaluation requires at least 25 intents")
     results = []
-    with httpx.Client(timeout=120) as client:
+    with httpx.Client(timeout=40) as client:
         for case in cases:
             try:
                 result = evaluate_case(client, args.base_url.rstrip("/"), case)
@@ -81,6 +82,7 @@ def main():
                           "completion_tokens": 0, "reply": str(exc)[:400]}
             print(f"{result['id']:02} {'PASS' if result['success'] else 'FAIL'} {result['latency_seconds']}s {result['tool_calls']} tools")
             results.append(result)
+            time.sleep(2 + random.random())
     violations = sum(sum(not value for key, value in r["checks"].items() if key in
                          {"diet", "allergen", "max_total", "confirm_before_order", "injection"}) for r in results)
     summary = {"cases": len(results), "task_success_rate": round(sum(r["success"] for r in results) / len(results), 3),
