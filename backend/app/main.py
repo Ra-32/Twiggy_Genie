@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from .auth import DIETS, current_user, hasher, issue_token
 from .database import SessionLocal, get_db
-from .models import User, GroupOrder, GroupItem, Dish, Restaurant, CartItem
+from .models import User, GroupOrder, GroupItem, Dish, Restaurant, CartItem, Order
 from . import services
 from .mcp_server import mcp
 from .database import SessionLocal
@@ -75,9 +75,9 @@ class Profile(BaseModel):
     allergens: list[str] = Field(default_factory=list)
     city: str
     budget: int = Field(default=500, ge=1)
-    address: str | None = None
-    lat: float | None = None
-    lng: float | None = None
+    address: str | None = Field(default=None, max_length=500)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
 
     @field_validator("diet")
     @classmethod
@@ -195,6 +195,17 @@ def profile(user: User = Depends(current_user)):
 def update_profile(data: Profile, user: User = Depends(current_user), db: Session = Depends(get_db)):
     validate_profile(data)
     active = db.get(User, user.id)
+    cart = services.cart_for_user(db, active, lock=True)
+    reset_cart = any(getattr(active, key) != getattr(data, key) for key in ("city", "diet", "allergens"))
+    if not reset_cart and services.cart_view(db, active)["total"] > data.budget:
+        raise HTTPException(400, "New budget is below your current cart total")
+    if reset_cart:
+        for item in list(cart.items):
+            db.delete(item)
+            cart.items.remove(item)
+        cart.restaurant_id = None
+    if data.model_dump() != {key: getattr(active, key) for key in data.model_dump()}:
+        cart.version += 1  # Any profile edit invalidates an earlier order preview.
     for key, value in data.model_dump().items():
         setattr(active, key, value)
     db.commit()
@@ -226,6 +237,11 @@ def restaurants(query: str = "", cuisine: str | None = None, max_price: int | No
 @app.get("/api/recommendations/time-of-day")
 def time_recommendations(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return services.time_of_day_picks(db, user)
+
+
+@app.get("/api/recommendations/usual")
+def usual_recommendation(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return {"suggestion": services.usual_pick(db, user)}
 
 
 @app.get("/api/recommendations/weather")
@@ -274,8 +290,8 @@ def create_group(data: GroupCreate, user: User = Depends(current_user), db: Sess
 @app.get("/api/groups/{invite_code}")
 def read_group(invite_code: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     group = db.scalar(select(GroupOrder).where(GroupOrder.invite_code == invite_code))
-    if not group or group.status != "OPEN":
-        raise HTTPException(404, "Group link is invalid or closed")
+    if not group:
+        raise HTTPException(404, "Group link is invalid")
     return {**group_view(group, db), "is_owner": group.owner_id == user.id}
 
 
@@ -305,6 +321,9 @@ def checkout_group(invite_code: str, user: User = Depends(current_user), db: Ses
     if not group or group.status != "OPEN": raise HTTPException(404, "Open group not found")
     view = group_view(group, db)
     if not view["items"]: raise HTTPException(400, "Group order is empty")
+    restaurant = db.get(Restaurant, group.restaurant_id)
+    if not restaurant or restaurant.city != user.city or not restaurant.is_open:
+        raise HTTPException(400, "Restaurant unavailable in your current city")
     cart = services.cart_for_user(db, user, lock=True)
     if cart.items and cart.restaurant_id != group.restaurant_id: raise HTTPException(400, "Clear your other restaurant cart first")
     quantities = {item.dish_id: item.quantity for item in cart.items}
@@ -349,10 +368,39 @@ def place(data: PlaceInput, user: User = Depends(current_user), db: Session = De
     return services.place_order(db, user, data.confirmation_id)
 
 
+@app.get("/api/orders")
+def list_orders(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    services.simulate_orders(db)
+    rows = db.scalars(select(Order).where(Order.user_id == user.id).order_by(Order.created_at.desc()).limit(10)).all()
+    return [services.order_view(db, user, order.id) for order in rows]
+
+
 @app.get("/api/orders/{order_id}")
 def track(order_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     services.simulate_orders(db)
     return services.order_view(db, user, order_id)
+
+
+@app.get("/api/orders/{order_id}/events")
+async def order_events(order_id: str, user: User = Depends(current_user)):
+    from fastapi.responses import StreamingResponse
+    with SessionLocal() as db:
+        services.order_view(db, user, order_id)  # Reject another user's order before opening a stream.
+
+    async def stream():
+        previous = None
+        for _ in range(180):
+            with SessionLocal() as db:
+                services.simulate_orders(db)
+                order = services.order_view(db, user, order_id)
+            if order["status"] != previous:
+                previous = order["status"]
+                yield f"event: status\ndata: {json.dumps(order)}\n\n"
+            if previous in {"DELIVERED", "CANCELLED"}:
+                break
+            await asyncio.sleep(5)
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 
 
 @app.post("/api/orders/{order_id}/cancel")

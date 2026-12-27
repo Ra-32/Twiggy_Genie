@@ -41,6 +41,23 @@ def time_of_day_picks(db: Session, user: User, limit: int = 6) -> dict:
         for _, _, r, d, eta in choices[:limit]]}
 
 
+def usual_pick(db: Session, user: User) -> dict | None:
+    """Find a safe, available dish this user has ordered most often."""
+    orders = db.scalars(select(Order).where(Order.user_id == user.id, Order.status != "CANCELLED")
+                        .order_by(Order.created_at.desc()).limit(30)).all()
+    counts: dict[str, int] = {}
+    for order in orders:
+        for item in order.items:
+            counts[item.dish_id] = counts.get(item.dish_id, 0) + item.quantity
+    for dish_id, count in sorted(counts.items(), key=lambda pair: -pair[1]):
+        dish = db.get(Dish, dish_id)
+        restaurant = db.get(Restaurant, dish.restaurant_id) if dish else None
+        if dish and restaurant and restaurant.city == user.city and restaurant.is_open and safe_for_user(user, dish) and dish.price <= user.budget:
+            return {"restaurant_id": restaurant.id, "restaurant_name": restaurant.name,
+                    "dish": dish_dict(dish, user, restaurant), "times_ordered": count}
+    return None
+
+
 class RuleError(Exception):
     def __init__(self, message: str, code: str = "rule_violation"):
         self.message = message
@@ -256,7 +273,8 @@ def order_view(db: Session, user: User, order_id: str) -> dict:
     if not order:
         raise RuleError("Order not found", "not_found")
     return {"order_id": order.id, "status": order.status, "total": order.total,
-            "restaurant_id": order.restaurant_id,
+            "restaurant_id": order.restaurant_id, "restaurant_name": db.get(Restaurant, order.restaurant_id).name,
+            "created_at": order.created_at.isoformat(),
             "items": [{"dish_id": x.dish_id, "name": x.name, "price": x.price, "quantity": x.quantity} for x in order.items],
             "history": [{"status": x.status, "at": x.at.isoformat()} for x in sorted(order.history, key=lambda x: x.at)]}
 

@@ -4,7 +4,7 @@ import { CloudSun, Mic, Users, Volume2 } from 'lucide-react'
 const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 type Restaurant = { id: string; name: string }
 type Dish = { id: string; name: string; price: number; safe_for_profile: boolean }
-type Group = { invite_code: string; restaurant_id: string; total: number; is_owner?: boolean; items: { dish_id: string; name: string; quantity: number; guest_name: string }[] }
+type Group = { invite_code: string; restaurant_id: string; status: string; total: number; is_owner?: boolean; items: { dish_id: string; name: string; quantity: number; guest_name: string }[] }
 
 async function api(path: string, token: string, method = 'GET', body?: unknown) {
   const response = await fetch(API + path, {
@@ -17,10 +17,11 @@ async function api(path: string, token: string, method = 'GET', body?: unknown) 
   return data
 }
 
-export function VoiceControls({ onText, latestReply }: { onText: (text: string) => void; latestReply: string }) {
+export function VoiceControls({ onTranscript, latestReply }: { onTranscript: (text: string) => void; latestReply: string }) {
   const [speak, setSpeak] = useState(false)
   const [language, setLanguage] = useState('en-IN')
   const [status, setStatus] = useState('')
+  const [listening, setListening] = useState(false)
   useEffect(() => {
     if (!speak || !latestReply || latestReply === 'Thinking…' || !('speechSynthesis' in window)) return
     window.speechSynthesis.cancel()
@@ -34,20 +35,27 @@ export function VoiceControls({ onText, latestReply }: { onText: (text: string) 
     if (!Recognition) { setStatus('Voice input is unavailable here. Please type your message.'); return }
     const recognition = new Recognition()
     recognition.lang = language
-    recognition.onresult = (event: any) => { setStatus(''); onText(event.results[0][0].transcript) }
-    recognition.onerror = () => setStatus('Could not hear you. Please type your message.')
+    recognition.interimResults = true
+    recognition.onresult = (event: any) => {
+      const transcript = Array.from(event.results).map((result: any) => result[0].transcript).join(' ')
+      onTranscript(transcript)
+      setStatus(event.results[event.results.length - 1].isFinal ? 'Transcript ready. Edit the message, then press Send.' : 'Listening…')
+    }
+    recognition.onerror = () => { setListening(false); setStatus('Could not hear you. Please type your message.') }
+    recognition.onend = () => { setListening(false); setStatus(previous => previous === 'Listening…' ? 'Transcript ready. Edit the message, then press Send.' : previous) }
     recognition.start()
+    setListening(true)
     setStatus('Listening…')
   }
-  return <div className="bonus-controls">
+  return <div className="bonus-controls chat-voice">
     <select aria-label="Voice language" value={language} onChange={e => setLanguage(e.target.value)}><option value="en-IN">English / Hinglish</option><option value="hi-IN">Hindi</option></select>
-    <button type="button" onClick={listen}><Mic size={15}/> Speak</button>
+    <button type="button" className={`voice-button ${listening ? 'listening' : ''}`} onClick={listen} aria-label="Speak your order"><Mic size={15}/> {listening ? 'Listening' : 'Speak'}</button>
     <button type="button" onClick={() => setSpeak(!speak)}><Volume2 size={15}/> Replies {speak ? 'on' : 'off'}</button>
-    {status && <small>{status}</small>}
+    {status && <small role="status">{status}</small>}
   </div>
 }
 
-export function BonusPanel({ token, restaurants, onCartChange }: { token: string; restaurants: Restaurant[]; onCartChange: () => void }) {
+export function BonusPanel({ token, restaurants, onCartChange, onOpenRestaurant }: { token: string; restaurants: Restaurant[]; onCartChange: () => void; onOpenRestaurant: (id: string) => void }) {
   const initialCode = new URLSearchParams(location.search).get('group') || ''
   const [code, setCode] = useState(initialCode)
   const [group, setGroup] = useState<Group | null>(null)
@@ -57,13 +65,17 @@ export function BonusPanel({ token, restaurants, onCartChange }: { token: string
   const [dishId, setDishId] = useState('')
   const [message, setMessage] = useState('')
   const [restaurantId, setRestaurantId] = useState('')
-  const [weather, setWeather] = useState<{ available: boolean; moment?: string; suggestions?: { dish: Dish }[] } | null>(null)
+  const [weather, setWeather] = useState<{ available: boolean; moment?: string; suggestions?: { restaurant_id: string; dish: Dish }[] } | null>(null)
   useEffect(() => { api('/api/recommendations/weather', token).then(setWeather).catch(() => setWeather({ available: false })) }, [token])
   useEffect(() => { if (code) api(`/api/groups/${code}`, token).then(data => { setGroup(data); setOwner(data.is_owner) }).catch(e => setMessage(e.message)) }, [code, token])
   useEffect(() => { if (group?.restaurant_id) api(`/api/restaurants/${group.restaurant_id}/menu`, token).then(data => setMenu(data.dishes.filter((d: Dish) => d.safe_for_profile))).catch(() => setMenu([])) }, [group?.restaurant_id, token])
   async function refreshGroup() {
     try { const data = await api(`/api/groups/${code}`, token); setGroup(data); setOwner(data.is_owner); setMessage('Shared order updated.') }
     catch (error) { setMessage((error as Error).message) }
+  }
+  async function copyLink() {
+    try { await navigator.clipboard.writeText(`${location.origin}/?group=${code}`); setMessage('Invite copied. Send it to friends; they can sign in and add dishes.') }
+    catch { setMessage('Select the link in the box and copy it to share.') }
   }
   async function create() {
     try {
@@ -82,18 +94,18 @@ export function BonusPanel({ token, restaurants, onCartChange }: { token: string
     } catch (error) { setMessage((error as Error).message) }
   }
   async function checkout() {
-    try { await api(`/api/groups/${code}/checkout`, token, 'POST'); setMessage('Items moved to your cart. Review and confirm before ordering.'); onCartChange() }
+    try { await api(`/api/groups/${code}/checkout`, token, 'POST'); setGroup(current => current ? { ...current, status: 'CHECKOUT' } : current); setMessage('Items moved to your cart. Review and confirm before ordering.'); onCartChange() }
     catch (error) { setMessage((error as Error).message) }
   }
   return <div className="bonus-panel">
-    <div className="bonus-weather"><CloudSun size={17}/><span>{weather?.available ? `${weather.moment}: ${weather.suggestions?.slice(0, 2).map(x => x.dish.name).join(' · ')}` : 'Time-of-day picks are ready above. Weather picks appear when available.'}</span></div>
-    <div className="bonus-group"><Users size={18}/><strong>Group order</strong>
+    <div className="bonus-weather"><CloudSun size={17}/>{weather?.available ? <><span>{weather.moment}</span>{weather.suggestions?.slice(0, 2).map(x => <button key={x.dish.id} className="weather-pick" onClick={() => onOpenRestaurant(x.restaurant_id)}>{x.dish.name}</button>)}</> : <span>Time-of-day picks are ready above. Weather picks appear when available.</span>}</div>
+    <div className="bonus-group"><Users size={18}/><strong>Group order</strong><small className="group-help">Share one restaurant link. Friends add safe dishes; only the owner pays. Refresh shows their latest choices.</small>
       {!group && <><select aria-label="Group restaurant" value={restaurantId} onChange={e => setRestaurantId(e.target.value)}><option value="">Choose restaurant</option>{restaurants.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select><button disabled={!restaurantId} onClick={create}>Create invite link</button></>}
-      {group && <><span>₹{group.total} · {group.items.length} selections</span><input aria-label="Share link" readOnly value={`${location.origin}/?group=${code}`} onClick={e => e.currentTarget.select()}/><button onClick={refreshGroup}>Refresh</button>
-        <div className="bonus-group-form"><input placeholder="Your name" value={name} onChange={e => setName(e.target.value)}/><select aria-label="Dish" value={dishId} onChange={e => setDishId(e.target.value)}><option value="">Choose a safe dish</option>{menu.map(d => <option key={d.id} value={d.id}>{d.name} · ₹{d.price}</option>)}</select><button disabled={!dishId} onClick={add}>Add</button></div>
+      {group && <><span>₹{group.total} · {group.items.length} selections</span><input aria-label="Share link" readOnly value={`${location.origin}/?group=${code}`} onClick={e => e.currentTarget.select()}/><button onClick={copyLink}>Copy invite</button>{group.status === 'OPEN' && <button onClick={refreshGroup}>Refresh choices</button>}
+        {group.status === 'OPEN' && <div className="bonus-group-form"><input placeholder="Your name" value={name} onChange={e => setName(e.target.value)}/><select aria-label="Dish" value={dishId} onChange={e => setDishId(e.target.value)}><option value="">Choose a safe dish</option>{menu.map(d => <option key={d.id} value={d.id}>{d.name} · ₹{d.price}</option>)}</select><button disabled={!dishId} onClick={add}>Add</button></div>}
         <div>{group.items.map((item, i) => <small key={i}>{item.guest_name}: {item.quantity} × {item.name}</small>)}</div>
-        {owner && <button onClick={checkout}>Move group items to my cart</button>}</>}
-      {message && <small>{message}</small>}
+        {owner && group.status === 'OPEN' && <button onClick={checkout}>Move group items to my cart</button>}{group.status !== 'OPEN' && <small>Group is closed for new items. The owner reviews the cart and places the order.</small>}</>}
+      {message && <small role="status">{message}</small>}
     </div>
   </div>
 }

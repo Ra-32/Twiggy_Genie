@@ -114,6 +114,85 @@ def test_group_invite_guest_safety_owner_checkout_and_preview(client):
     moved = client.post(f"/api/groups/{code}/checkout", headers=owner)
     assert moved.status_code == 200
     assert moved.json()["cart"]["total"] == 343
+    assert client.get(f"/api/groups/{code}", headers=owner).json()["status"] == "CHECKOUT"
     assert client.post("/api/orders/preview", headers=owner, json={}).json()["confirmation_id"]
     assert client.post(f"/api/groups/{code}/items", headers=guest,
                        json={"guest_name": "Guest", "dish_id": "D0001", "quantity": 1}).status_code == 404
+
+
+def test_profile_changes_clear_unsafe_cart_and_invalidate_preview(client):
+    auth = token(client, diet="veg", budget=1000)
+    assert client.put("/api/cart/items", headers=auth, json={"dish_id": "D0001", "quantity": 1}).status_code == 200
+    confirmation = client.post("/api/orders/preview", headers=auth, json={}).json()["confirmation_id"]
+    updated = client.put("/api/profile", headers=auth, json={"city": "Mumbai", "diet": "veg",
+                          "allergens": [], "budget": 1000, "address": "Test address"})
+    assert updated.status_code == 200
+    assert updated.json()["city"] == "Mumbai"
+    assert client.get("/api/cart", headers=auth).json()["items"] == []
+    assert client.post("/api/orders", headers=auth, json={"confirmation_id": confirmation}).status_code == 400
+
+
+def test_orders_list_is_private(client):
+    a, b = token(client, budget=1000), token(client, budget=1000)
+    assert client.put("/api/cart/items", headers=a, json={"dish_id": "D0001", "quantity": 1}).status_code == 200
+    confirmation = client.post("/api/orders/preview", headers=a, json={}).json()["confirmation_id"]
+    placed = client.post("/api/orders", headers=a, json={"confirmation_id": confirmation})
+    assert placed.status_code == 200
+    assert client.get("/api/orders", headers=b).json() == []
+    own = client.get("/api/orders", headers=a).json()
+    assert own[0]["order_id"] == placed.json()["order_id"]
+    assert own[0]["items"][0]["name"]
+
+
+def test_genie_uses_one_backup_after_primary_rate_limit(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    from app import agent
+
+    class Limited(Exception):
+        pass
+
+    calls = []
+
+    async def create(**kwargs):
+        calls.append(kwargs["model"])
+        if kwargs["model"] == agent.MODEL:
+            raise Limited()
+        return "backup reply"
+
+    monkeypatch.setattr(agent, "RateLimitError", Limited)
+    agent._blocked_models.clear()
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    assert asyncio.run(agent.completion_with_fallback(client, [], [])) == "backup reply"
+    assert calls == [agent.MODEL, agent.FALLBACK_MODEL]
+    calls.clear()
+    assert asyncio.run(agent.completion_with_fallback(client, [], [])) == "backup reply"
+    assert calls == [agent.FALLBACK_MODEL]
+    agent._blocked_models.clear()
+
+
+def test_restaurant_filters_use_price_rating_and_eta(client):
+    auth = token(client, budget=2000)
+    rows = client.get("/api/restaurants", headers=auth, params={"max_price": 400,
+        "min_rating": 4.0, "max_eta_minutes": 60, "veg_only": True})
+    assert rows.status_code == 200
+    assert rows.json()
+    for restaurant in rows.json():
+        assert restaurant["min_price"] <= 400
+        assert restaurant["rating"] >= 4.0
+        assert restaurant["min_delivery_eta_minutes"] <= 60
+
+
+def test_past_order_usual_and_private_status_stream(client):
+    auth, other = token(client, budget=1000), token(client, budget=1000)
+    assert client.put("/api/cart/items", headers=auth, json={"dish_id": "D0001", "quantity": 1}).status_code == 200
+    confirmation = client.post("/api/orders/preview", headers=auth, json={}).json()["confirmation_id"]
+    order_id = client.post("/api/orders", headers=auth, json={"confirmation_id": confirmation}).json()["order_id"]
+    usual = client.get("/api/recommendations/usual", headers=auth).json()["suggestion"]
+    assert usual["dish"]["id"] == "D0001"
+    assert client.get("/api/recommendations/usual", headers=other).json()["suggestion"] is None
+    assert client.get(f"/api/orders/{order_id}/events", headers=other).status_code == 404
+    assert client.post(f"/api/orders/{order_id}/cancel", headers=auth).status_code == 200
+    events = client.get(f"/api/orders/{order_id}/events", headers=auth)
+    assert events.status_code == 200
+    assert '"status": "CANCELLED"' in events.text

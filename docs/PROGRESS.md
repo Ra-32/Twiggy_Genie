@@ -75,3 +75,15 @@ npm run dev --prefix frontend
 - Added shareable group orders, authenticated guest contributions, server-side diet/allergen checks for guest and owner, owner-only checkout into the normal cart, and a refresh button for combined items. Migration `0003` is applied locally. Integration test and live HTTP workflow passed.
 - Added Open-Meteo weather suggestions with time-based fallback. Live API returned suggestions; the weather strip is included in the web build.
 - After the bonus changes, backend tests passed 9/9 and the real MCP smoke client found all eight tools. Docker web and API images rebuilt, and the storefront returned HTTP 200. No remote push or deployment was done.
+
+## Dashboard and fallback follow-up
+
+- Added editable dashboard profile, city selector, address, food preference, allergens and budget. Backend clears cart after city/diet/allergen changes and invalidates old confirmations.
+- Added price, rating, delivery ETA and veg filters to restaurant discovery.
+- Moved microphone control into chat. The transcript stays in the editable input until the user presses Send; a listening pulse gives visible feedback.
+- Added private order history, receipt with itemized bill, tracking stages and early cancellation control.
+- Kept the existing primary Groq model and added `openai/gpt-oss-20b` as a single backup after HTTP 429. Rate-limited models cool down for five minutes; no provider name appears in the user-facing unavailable message. A live call saw primary 429 and backup 200.
+- Production Docker web build passed, 13 backend tests passed, and a live HTTP flow passed filters, add, preview, place, bill, cancel and profile update. See `docs/ASSESSMENT_CHECKLIST.md` for unverified browser and deployment items.
+
+- Added past-order usual suggestions, clickable weather dish picks, group invite copy guidance, and bearer-authenticated order SSE updates in chat. Backend tests now pass 14/14. Headless Chrome checked profile, bill, microphone control and mobile width; physical speech recognition and external MCP client on public HTTPS remain to be checked.
+- Expanded the no-dependency Chrome smoke to create a group link, add a guest item, click Refresh choices, and move the item into the owner's cart. It passed on the local Docker build. Adjusted the bonus area into a clearer two-column panel on desktop that stacks on mobile.
