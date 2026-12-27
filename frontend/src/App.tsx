@@ -177,6 +177,11 @@ function App() {
           if (event === 'message') setMessages(current => current.map((m, i) => i === current.length - 1 ? { ...m, text: data.text } : m))
           if (event === 'tool') setMessages(current => current.map((m, i) => i === current.length - 1 ? { ...m, trace: [...(m.trace || []), data] } : m))
           if (event === 'cart') setCart(data)
+          if (event === 'order') {
+            const placed = data as Order
+            setActiveOrder(placed); setOrderId(placed.order_id); setOrderStatus(placed.status)
+            setOrders(current => [placed, ...current.filter(x => x.order_id !== placed.order_id)])
+          }
           if (event === 'preview') setPreview(data)
           if (event === 'error') setMessages(current => current.map((m, i) => i === current.length - 1 ? { ...m, text: data.detail } : m))
         }

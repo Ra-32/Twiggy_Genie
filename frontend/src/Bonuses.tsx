@@ -24,6 +24,7 @@ export function VoiceControls({ onTranscript, latestReply }: { onTranscript: (te
   const [listening, setListening] = useState(false)
   const [heard, setHeard] = useState('')
   const recognitionRef = useRef<any>(null)
+  const transcriptReadyRef = useRef(false)
   useEffect(() => {
     if (!speak || !latestReply || latestReply === 'Thinking…' || !('speechSynthesis' in window)) return
     window.speechSynthesis.cancel()
@@ -43,7 +44,12 @@ export function VoiceControls({ onTranscript, latestReply }: { onTranscript: (te
     recognition.continuous = false
     recognition.onresult = (event: any) => {
       const transcript = Array.from(event.results).map((result: any) => result[0].transcript).join(' ').trim()
-      if (transcript) { setHeard(transcript); onTranscript(transcript) }
+      if (transcript) {
+        transcriptReadyRef.current = true
+        setHeard(transcript)
+        onTranscript(transcript)
+        document.getElementById('chat-input')?.focus()
+      }
       setStatus(event.results[event.results.length - 1].isFinal ? 'Transcript ready. Edit the message, then press Send.' : 'Listening…')
     }
     recognition.onerror = (event: { error?: string }) => {
@@ -57,13 +63,13 @@ export function VoiceControls({ onTranscript, latestReply }: { onTranscript: (te
       }
       setStatus(messages[event.error || ''] || 'Voice input stopped. Please try again or type your message.')
     }
-    recognition.onend = () => { setListening(false); recognitionRef.current = null; setStatus(previous => previous.startsWith('Listening…') ? 'No words were captured. Click Speak and try again.' : previous) }
-    try { setHeard(''); recognition.start(); setListening(true); setStatus('Listening… Speak now.') }
+    recognition.onend = () => { setListening(false); recognitionRef.current = null; setStatus(previous => previous.startsWith('Listening') ? (transcriptReadyRef.current ? 'Transcript ready. Edit the message, then press Send.' : 'No words were captured. Click Speak and try again.') : previous) }
+    try { transcriptReadyRef.current = false; setHeard(''); recognition.start(); setListening(true); setStatus('Listening. Speak now.') }
     catch { setListening(false); setStatus('Voice could not start. Please try again or type your message.') }
   }
   return <div className="bonus-controls chat-voice">
     <select aria-label="Voice language" value={language} onChange={e => setLanguage(e.target.value)}><option value="en-IN">English / Hinglish</option><option value="hi-IN">Hindi</option></select>
-    <button type="button" className={`voice-button ${listening ? 'listening' : ''}`} onClick={listen} aria-label="Speak your order"><Mic size={15}/> {listening ? 'Stop' : 'Speak'}</button>
+    <button type="button" className={`voice-button ${listening ? 'listening' : ''}`} onClick={listen} aria-label="Speak your order"><Mic size={15}/> {listening ? 'Stop' : 'Speak to draft'}</button>
     <button type="button" onClick={() => setSpeak(!speak)}><Volume2 size={15}/> Replies {speak ? 'on' : 'off'}</button>
     {status && <small role="status">{status}{heard && <span className="voice-heard"> Heard: “{heard}”</span>}</small>}
   </div>

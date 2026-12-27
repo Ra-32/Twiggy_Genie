@@ -80,6 +80,19 @@ def test_mcp_requires_bearer_token(client):
     assert client.post("/mcp", json={}).status_code == 401
 
 
+def test_genie_order_history_reads_current_users_orders(client):
+    auth = token(client, budget=5000)
+    before = client.post("/api/chat", headers=auth, json={"message": "How many orders have I placed?"})
+    assert "placed 0 orders" in before.text
+    assert client.put("/api/cart/items", headers=auth, json={"dish_id": "D0001", "quantity": 1}).status_code == 200
+    confirmation = client.post("/api/orders/preview", headers=auth, json={}).json()["confirmation_id"]
+    placed = client.post("/api/orders", headers=auth, json={"confirmation_id": confirmation}).json()
+    after = client.post("/api/chat", headers=auth, json={"message": "How many orders have I placed?"})
+    assert "placed 1 order" in after.text
+    assert placed["order_id"][:8] in after.text
+    assert "Mysore Masala Dosa" in after.text
+
+
 def test_requested_price_and_eta_are_enforced(client):
     auth = token(client, budget=5000)
     price = client.put("/api/cart/items", headers=auth,

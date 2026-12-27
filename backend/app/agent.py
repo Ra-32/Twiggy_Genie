@@ -14,10 +14,11 @@ from google.genai import types as genai_types
 from groq import APIError as GroqAPIError, AsyncGroq, RateLimitError
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .database import SessionLocal
-from .models import Conversation, User
+from .models import Conversation, Order, User
 from . import services
 
 MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
@@ -32,6 +33,13 @@ MCP_URL = os.getenv("TWIGGY_MCP_URL", f"http://127.0.0.1:{os.getenv('PORT', '800
 YES = {"yes", "yes please", "confirm", "place it", "place order", "go ahead", "order it"}
 NO = {"no", "cancel", "not now", "stop"}
 ALLOWED_TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "view_cart", "track_order", "cancel_order"}
+ORDER_HISTORY_REQUEST = re.compile(
+    r"(?:\b(?:how many|number of|count of)\b.*\borders?\b|"
+    r"\b(?:my|past|previous|recent) orders?\b|\border history\b|"
+    r"\bwhat did i order\b|\bkitne orders?\b|"
+    r"(?:मेरे|मेरी|कितने)\s*(?:ऑर्डर|आर्डर))",
+    re.I,
+)
 
 
 class ProviderResponseError(Exception):
@@ -246,6 +254,27 @@ async def respond(user: User, token: str, user_text: str):
         yield "message", {"text": answer}
         return
 
+    if ORDER_HISTORY_REQUEST.search(user_text):
+        with SessionLocal() as db:
+            services.simulate_orders(db)
+            count = db.scalar(select(func.count()).select_from(Order).where(Order.user_id == user.id)) or 0
+            latest = db.scalars(select(Order).where(Order.user_id == user.id)
+                                .order_by(Order.created_at.desc()).limit(3)).all()
+            summaries = [services.order_view(db, user, order.id) for order in latest]
+            if summaries:
+                details = "; ".join(
+                    f"#{order['order_id'][:8]}: "
+                    + ", ".join(f"{item['quantity']} × {item['name']}" for item in order["items"])
+                    + f" (₹{order['total']}, {order['status'].replace('_', ' ').lower()})"
+                    for order in summaries
+                )
+                answer = f"You have placed {count} order{'s' if count != 1 else ''} with this account. Recent: {details}."
+            else:
+                answer = "You have placed 0 orders with this account. If you ordered with another account, sign in there to see it."
+            remember(db, conversation(db, user), user_text, answer)
+        yield "message", {"text": answer}
+        return
+
     if not os.getenv("GEMINI_API_KEY") and not os.getenv("GROQ_API_KEY") and lower not in YES | NO:
         yield "message", {"text": "Genie AI is not configured yet. The catalogue and cart are still available."}
         return
@@ -295,6 +324,9 @@ async def respond(user: User, token: str, user_text: str):
                                   else "The cart changed or confirmation expired. Please preview it again.")
                         remember(db, state, user_text, answer)
                     yield "tool", {"name": "place_order", "result": result}
+                    if result.get("order_id"):
+                        with SessionLocal() as db:
+                            yield "order", services.order_view(db, user, result["order_id"])
                     yield "message", {"text": answer}
                     yield "cart", result_data(await mcp.call_tool("view_cart", {}))
                     return
@@ -391,6 +423,7 @@ async def respond(user: User, token: str, user_text: str):
                             state = conversation(db, user)
                             state.pending_confirmation_id = preview.get("confirmation_id")
                             state.awaiting_high_value = bool(preview.get("requires_extra_approval"))
+                            db.commit()
                         if preview.get("requires_extra_approval"):
                             answer += " The total is over ₹2,000. Please confirm that you want to continue."
                         elif preview.get("confirmation_id"):
