@@ -7,7 +7,7 @@ import time
 from types import SimpleNamespace
 from uuid import uuid4
 
-import httpx2
+import httpx as httpx2
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
@@ -20,10 +20,10 @@ from .database import SessionLocal
 from .models import Conversation, User
 from . import services
 
-MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
-FALLBACK_MODEL = os.getenv("GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b")
+MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+FALLBACK_MODEL = os.getenv("GROQ_FALLBACK_MODEL", "openai/gpt-oss-120b")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
-AI_PROVIDER = os.getenv("AI_PROVIDER", "gemini").strip().lower()
+AI_PROVIDER = os.getenv("AI_PROVIDER", "groq").strip().lower()
 MODEL_COOLDOWN_SECONDS = 300
 _blocked_models: dict[str, float] = {}
 _blocked_providers: dict[str, float] = {}

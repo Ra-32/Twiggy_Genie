@@ -8,8 +8,8 @@ Food discovery and ordering through a web chat or any MCP client. The same FastA
 - Auth, profiles, carts, order preview, confirmation, cancellation and status simulation work locally.
 - Eight typed Streamable HTTP MCP tools are live at `/mcp`.
 - React storefront has search, menus, live cart, chat trace, and confirmation UI.
-- Genie uses Gemini by default and falls back to Groq when the selected provider is unavailable. Set `AI_PROVIDER`, `GEMINI_API_KEY`, and `GEMINI_MODEL` on the backend; API and MCP work without an AI key.
-- Local verification: **14 backend integration tests passed**, frontend production build passed, and a real MCP client discovered all eight tools and rejected an invalid confirmation.
+- Genie uses Groq 20B by default and can fall back to Groq 120B or Gemini when configured. Set `GROQ_API_KEY` on the backend; API and MCP work without an AI key.
+- Local verification: **24 backend tests passed**, frontend production build passed, and a real MCP client discovered all eight tools and rejected an invalid confirmation. A streamed Genie chat request returned a reply after one MCP tool call with the Groq 20B model.
 - Dataset evaluation: **25/25 passed (100%)**, zero detected violations; average 1.6 tool calls and 21.69 seconds. Groq rate limits affected latency. Token counts are in `docs/eval-results.json`; dollar cost is unavailable because no verified model rate was recorded. Checks are deterministic and do not prove subjective food quality.
 - Distinctive feature: “A little right now” uses India local time to recommend breakfast, lunch, snack or dinner dishes. Suggestions are filtered by the user's city, diet, allergens and budget.
 - Docker packaging: API and web images build locally. They have not been pushed to Docker Hub.
@@ -32,7 +32,7 @@ Group orders add `group_orders` and `group_items` via migration `0003`. On an ex
 - After an order, click **Track order & view bill** in the cart area. The receipt shows line items, total and current simulator stage. Recent receipts also appear in the profile panel. The panel polls tracking every 10 seconds and offers cancellation while the order is PLACED or ACCEPTED.
 - **Your usual** uses past non-cancelled orders to suggest a safe dish from an open restaurant in the current city. It needs no extra database table. The order-status SSE endpoint `/api/orders/{id}/events` pushes changes into the chat; the 10-second poll remains a fallback. Each stream requires the user's bearer token.
 - Weather dish names are clickable and open their restaurant's menu. The group **Copy invite** button gives explicit sharing instructions; **Refresh choices** reloads guests' selections before checkout.
-- `AI_PROVIDER` selects Gemini or Groq as the primary provider. Gemini defaults to `gemini-4-hydrogen`; Groq uses `GROQ_MODEL` and `GROQ_FALLBACK_MODEL`. When a provider is unavailable, Genie tries the other provider and gives a provider-neutral message if neither can respond. Rate-limited providers are temporarily skipped. Provider quotas remain account-specific.
+- `AI_PROVIDER` selects Groq or Gemini as the primary provider. Groq defaults to `openai/gpt-oss-20b`, with `openai/gpt-oss-120b` as its backup; Gemini defaults to `gemini-4-hydrogen`. When a provider is unavailable, Genie tries the other configured provider and gives a provider-neutral message if neither can respond. Rate-limited providers are temporarily skipped. Provider quotas remain account-specific.
 - Local end-to-end API check passed search → cart → preview → order → bill → cancellation → profile update. A headless Chrome smoke test checks profile, bill, microphone control and mobile width with `node frontend/scripts/smoke_browser.mjs`; actual speech input still needs a microphone check. The 25-intent evaluation below was recorded before these dashboard changes and was not rerun to preserve model quota.
 
 ## Local start (Windows PowerShell)
@@ -103,7 +103,7 @@ The evaluation script creates a fresh test token for every sample intent, sends 
 - **Vercel:** `frontend/` as a Vite project; `VITE_API_URL=https://<backend-host>`.
 - **Render Web Service:** repository root, build `pip install -r backend/requirements.txt`, start `alembic -c backend/alembic.ini upgrade head && python backend/scripts/seed.py && uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT`.
 - **Neon PostgreSQL:** set `DATABASE_URL=postgresql+psycopg://...` in Render.
-- **Render environment:** `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-4-hydrogen`, `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_FALLBACK_MODEL`, `FRONTEND_ORIGIN=https://<vercel-host>`, `MCP_ALLOWED_HOSTS=<backend-host>`, and `MCP_ALLOWED_ORIGINS=https://<vercel-host>`. Keep provider keys on the backend only. Genie uses the local service port for its own MCP client unless `TWIGGY_MCP_URL` is explicitly set.
+- **Render environment:** `AI_PROVIDER=groq`, `GROQ_API_KEY`, `GROQ_MODEL=openai/gpt-oss-20b`, `GROQ_FALLBACK_MODEL=openai/gpt-oss-120b`, `FRONTEND_ORIGIN=https://<vercel-host>`, `MCP_ALLOWED_HOSTS=<backend-host>`, and `MCP_ALLOWED_ORIGINS=https://<vercel-host>`. Optionally set `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-4-hydrogen` for a second provider. Keep provider keys on the backend only. Genie uses the local service port for its own MCP client unless `TWIGGY_MCP_URL` is explicitly set.
 
 Do not deploy pgAdmin. It is only for local database inspection. Public deployment is not complete until the GitHub remote, Groq key, Neon connection and hosting accounts are available.
 
