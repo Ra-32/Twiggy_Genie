@@ -42,7 +42,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Twiggy Commerce API", lifespan=lifespan)
-frontend_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+frontend_origins = ["http://localhost:5173", "http://127.0.0.1:5173",
+                    "http://localhost:8080", "http://127.0.0.1:8080"]
 if os.getenv("FRONTEND_ORIGIN"):
     frontend_origins.append(os.environ["FRONTEND_ORIGIN"].rstrip("/"))
 app.add_middleware(CORSMiddleware, allow_origins=frontend_origins,
