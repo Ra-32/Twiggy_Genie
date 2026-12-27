@@ -13,7 +13,7 @@ This is a local verification record. It does not claim a public deployment.
 | G1 Streaming | Genie SSE replies and visible tool trace | Manual long-reply visual check |
 | G2 Preference memory | Past-order usual endpoint, storefront card and Genie context | Manual repeat-order check |
 | G3 Tracking in chat | Authenticated order SSE stream pushes stage changes into chat; polling fallback remains | Wait through simulator stages in browser |
-| Bonus | Voice draft UI, Hinglish prompt, group links, time/weather picks | Physical microphone check and more language samples |
+| Bonus | Voice draft UI, Hinglish prompt, group links, time/weather picks; simulated speech reaches editable chat draft | Physical microphone check and more language samples |
 
 The 25-intent result predates the latest dashboard work. It was not rerun here to preserve the user's model quota. The local production web build, 14 backend tests, MCP smoke client and one live API order path were run after the latest changes. A headless Chrome UI smoke covers profile, bill, microphone button, group invite/guest contribution/refresh/cart, and mobile overflow. Physical speech input and the complete timed delivery lifecycle still need manual observation.
 

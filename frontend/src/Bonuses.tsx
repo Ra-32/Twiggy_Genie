@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CloudSun, Mic, Users, Volume2 } from 'lucide-react'
 
 const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
@@ -22,6 +22,8 @@ export function VoiceControls({ onTranscript, latestReply }: { onTranscript: (te
   const [language, setLanguage] = useState('en-IN')
   const [status, setStatus] = useState('')
   const [listening, setListening] = useState(false)
+  const [heard, setHeard] = useState('')
+  const recognitionRef = useRef<any>(null)
   useEffect(() => {
     if (!speak || !latestReply || latestReply === 'Thinking…' || !('speechSynthesis' in window)) return
     window.speechSynthesis.cancel()
@@ -30,28 +32,40 @@ export function VoiceControls({ onTranscript, latestReply }: { onTranscript: (te
     window.speechSynthesis.speak(utterance)
   }, [latestReply, speak])
   function listen() {
+    if (listening && recognitionRef.current) { recognitionRef.current.stop(); return }
     const browser = window as Window & { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any }
     const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition
     if (!Recognition) { setStatus('Voice input is unavailable here. Please type your message.'); return }
     const recognition = new Recognition()
+    recognitionRef.current = recognition
     recognition.lang = language
     recognition.interimResults = true
+    recognition.continuous = false
     recognition.onresult = (event: any) => {
-      const transcript = Array.from(event.results).map((result: any) => result[0].transcript).join(' ')
-      onTranscript(transcript)
+      const transcript = Array.from(event.results).map((result: any) => result[0].transcript).join(' ').trim()
+      if (transcript) { setHeard(transcript); onTranscript(transcript) }
       setStatus(event.results[event.results.length - 1].isFinal ? 'Transcript ready. Edit the message, then press Send.' : 'Listening…')
     }
-    recognition.onerror = () => { setListening(false); setStatus('Could not hear you. Please type your message.') }
-    recognition.onend = () => { setListening(false); setStatus(previous => previous === 'Listening…' ? 'Transcript ready. Edit the message, then press Send.' : previous) }
-    recognition.start()
-    setListening(true)
-    setStatus('Listening…')
+    recognition.onerror = (event: { error?: string }) => {
+      setListening(false)
+      const messages: Record<string, string> = {
+        'not-allowed': 'Microphone blocked. Allow access in your browser site settings, then try again.',
+        'service-not-allowed': 'Speech service blocked in this browser. Please type your message.',
+        'audio-capture': 'No microphone was found. Please check your device or type instead.',
+        'network': 'Speech recognition needs a network connection. Please type your message.',
+        'no-speech': 'No words were captured. Click Speak and try again.',
+      }
+      setStatus(messages[event.error || ''] || 'Voice input stopped. Please try again or type your message.')
+    }
+    recognition.onend = () => { setListening(false); recognitionRef.current = null; setStatus(previous => previous.startsWith('Listening…') ? 'No words were captured. Click Speak and try again.' : previous) }
+    try { setHeard(''); recognition.start(); setListening(true); setStatus('Listening… Speak now.') }
+    catch { setListening(false); setStatus('Voice could not start. Please try again or type your message.') }
   }
   return <div className="bonus-controls chat-voice">
     <select aria-label="Voice language" value={language} onChange={e => setLanguage(e.target.value)}><option value="en-IN">English / Hinglish</option><option value="hi-IN">Hindi</option></select>
-    <button type="button" className={`voice-button ${listening ? 'listening' : ''}`} onClick={listen} aria-label="Speak your order"><Mic size={15}/> {listening ? 'Listening' : 'Speak'}</button>
+    <button type="button" className={`voice-button ${listening ? 'listening' : ''}`} onClick={listen} aria-label="Speak your order"><Mic size={15}/> {listening ? 'Stop' : 'Speak'}</button>
     <button type="button" onClick={() => setSpeak(!speak)}><Volume2 size={15}/> Replies {speak ? 'on' : 'off'}</button>
-    {status && <small role="status">{status}</small>}
+    {status && <small role="status">{status}{heard && <span className="voice-heard"> Heard: “{heard}”</span>}</small>}
   </div>
 }
 

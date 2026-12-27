@@ -60,6 +60,14 @@ try {
   }
   await command('Runtime.enable')
   await command('Page.enable')
+  await command('Page.addScriptToEvaluateOnNewDocument', { source: `
+    class TwiggySpeechMock {
+      start() { setTimeout(() => { this.onresult?.({ results: [{ 0: { transcript: 'two spicy dosas' }, isFinal: true }] }); this.onend?.() }, 30) }
+      stop() { this.onend?.() }
+    }
+    Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: TwiggySpeechMock });
+    Object.defineProperty(window, 'webkitSpeechRecognition', { configurable: true, value: TwiggySpeechMock });
+  ` })
   await waitFor('location.origin === "http://127.0.0.1:8080"')
   await evaluate(`localStorage.setItem('twiggy_token', ${JSON.stringify(token)})`)
   await command('Page.reload', { ignoreCache: true })
@@ -76,6 +84,9 @@ try {
   if (!receipt.includes('Mysore Masala Dosa') || !receipt.includes('343')) throw new Error('Bill content missing')
   await evaluate(`document.querySelector('[aria-label="Close receipt"]').click()`)
   if (!await evaluate(`!!document.querySelector('[aria-label="Speak your order"]')`)) throw new Error('Chat microphone missing')
+  await evaluate(`document.querySelector('[aria-label="Speak your order"]').click()`)
+  await waitFor(`document.querySelector('#chat-input').value === 'two spicy dosas'`)
+  if (await evaluate(`document.querySelectorAll('.chat-row.user').length`)) throw new Error('Voice sent the draft without review')
   await waitFor(`!!document.querySelector('[aria-label="Group restaurant"] option:nth-child(2)')`)
   await evaluate(`{ const choice = document.querySelector('[aria-label="Group restaurant"]'); choice.value = 'R001'; choice.dispatchEvent(new Event('change', { bubbles: true })); }`)
   await waitFor(`!![...document.querySelectorAll('.bonus-group button')].find(x => x.textContent.includes('Create invite link') && !x.disabled)`)
@@ -100,7 +111,7 @@ try {
   writeFileSync(mobile, Buffer.from(mobileShot.data, 'base64'))
   const mobileWidth = await evaluate('document.documentElement.scrollWidth')
   if (mobileWidth > 390) throw new Error(`Mobile horizontal overflow: ${mobileWidth}px`)
-  console.log(`Browser smoke passed: profile, bill, microphone control, group invite/guest/refresh/cart, responsive width. Screenshots: ${desktop}, ${mobile}`)
+  console.log(`Browser smoke passed: profile, bill, simulated speech draft, group invite/guest/refresh/cart, responsive width. Screenshots: ${desktop}, ${mobile}`)
 } finally {
   socket?.close()
   chrome.kill()
