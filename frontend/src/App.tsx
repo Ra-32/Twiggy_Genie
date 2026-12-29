@@ -235,11 +235,20 @@ function Welcome({ onToken }: { onToken: (token: string) => void }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setError(''); setBusy(true)
     try {
+      let apiReady = false
+      for (let attempt = 0; attempt < 10; attempt++) {
+        try {
+          const health = await fetch(`${API}/api/health`, { signal: AbortSignal.timeout(6000) })
+          if (health.ok) { apiReady = true; break }
+        } catch { /* The hosted API may still be starting. */ }
+        if (attempt < 9) await new Promise(resolve => window.setTimeout(resolve, 2000))
+      }
+      if (!apiReady) throw new Error('Twiggy is still starting. Please try again shortly.')
       const body = mode === 'login' ? { email, password } : { email, password, city, diet, allergens: allergens.split(',').map(x => x.trim().toLowerCase()).filter(Boolean), budget }
       const path = mode === 'login' ? '/api/auth/login' : mode === 'signup' ? '/api/auth/signup' : '/api/eval/token'
       const result = await request<{ token: string }>(path, '', { method: 'POST', body: JSON.stringify(body) })
       onToken(result.token)
-    } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+    } catch (err) { setError(err instanceof TypeError ? 'Cannot reach Twiggy right now. Please try again shortly.' : (err as Error).message) } finally { setBusy(false) }
   }
   return <div className="welcome"><div className="welcome-left"><div className="brand"><span className="brand-mark"><UtensilsCrossed size={21} /></span><span>Twiggy<span className="brand-light">Genie</span></span></div><div className="welcome-copy"><span className="eyebrow">FOOD, FOUND YOUR WAY</span><h1>Every craving<br />has a <em>good answer.</em></h1><p>Discover food that fits your taste, budget and day. Genie takes care of the details, you enjoy the meal.</p><div className="welcome-points"><span><Check size={15} /> Your diet comes first</span><span><Check size={15} /> Clear prices & delivery times</span><span><Check size={15} /> Your final say, always</span></div></div><img src="/hero-dosa.png" alt="Masala dosa and chutneys" /></div><div className="welcome-right"><div className="welcome-card"><span className="eyebrow dark">LET’S GET STARTED</span><h2>What sounds good today?</h2><p>Set your preferences once. We’ll help with the rest.</p><div className="auth-tabs">{(['demo', 'signup', 'login'] as const).map(x => <button key={x} className={mode === x ? 'active' : ''} onClick={() => setMode(x)}>{x === 'demo' ? 'Explore' : x === 'signup' ? 'Sign up' : 'Log in'}</button>)}</div><form onSubmit={submit}>{mode !== 'login' && <><label>City<select value={city} onChange={e => setCity(e.target.value)}>{cities.map(x => <option key={x}>{x}</option>)}</select></label><label>Food preference<select value={diet} onChange={e => setDiet(e.target.value)}><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non vegetarian</option></select></label><label>Allergies <small>(comma separated)</small><input placeholder="e.g. peanut, dairy" value={allergens} onChange={e => setAllergens(e.target.value)} /></label><label>Budget per order<input type="number" min="1" value={budget} onChange={e => setBudget(Number(e.target.value))} /></label></>}{mode !== 'demo' && <><label>Email<input type="email" required value={email} onChange={e => setEmail(e.target.value)} /></label><label>Password<input type="password" required minLength={mode === 'signup' ? 8 : undefined} value={password} onChange={e => setPassword(e.target.value)} /></label></>}{error && <div className="form-error">{error}</div>}<button className="primary-button" disabled={busy}>{busy ? 'Just a moment…' : mode === 'login' ? 'Log in' : 'Continue to Twiggy'} <ArrowRight size={18} /></button></form><small className="welcome-note">{mode === 'demo' ? 'Explore creates a fresh local test profile.' : 'Your preferences are used to keep suggestions safe.'}</small></div></div></div>
 }
